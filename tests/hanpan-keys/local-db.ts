@@ -55,15 +55,20 @@ export const anonClient = (): SupabaseClient => {
 
 export type Member = { id: string; accessToken: string; client: SupabaseClient }
 
-/** 로컬 Auth로 가입한 회원. 로컬은 메일 확인이 꺼져 있어 가입 즉시 세션이 나온다 */
-export const newMember = async (email?: string): Promise<Member> => {
+/** 로컬 Auth로 가입한 회원. 로컬은 메일 확인이 꺼져 있어 가입 즉시 세션이 나온다.
+ *  data 를 주면 가입 메타데이터(user_metadata)로 넘긴다 */
+export const newMember = async (email?: string, data?: Record<string, unknown>): Promise<Member> => {
   const { url, anonKey } = localEnv()
   const client = createClient(url, anonKey, noSession)
   const addr = email ?? `hanpan-it-${randomUUID()}@example.test`
-  const { data, error } = await client.auth.signUp({ email: addr, password: `pw-${randomUUID()}` })
+  const { data: res, error } = await client.auth.signUp({
+    email: addr,
+    password: `pw-${randomUUID()}`,
+    options: data ? { data } : undefined
+  })
   if (error) throw error
-  if (!data.user || !data.session) throw new Error('가입 뒤 세션이 없다 — 로컬 메일 확인이 켜져 있는가')
-  return { id: data.user.id, accessToken: data.session.access_token, client }
+  if (!res.user || !res.session) throw new Error('가입 뒤 세션이 없다 — 로컬 메일 확인이 켜져 있는가')
+  return { id: res.user.id, accessToken: res.session.access_token, client }
 }
 
 /** 시험에서 만든 회원을 지운다(키 행은 on delete cascade로 함께 지워진다) */

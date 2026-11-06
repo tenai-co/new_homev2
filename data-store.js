@@ -134,23 +134,55 @@ async function getAdminSession() {
 
 /* ---------- 회원(멤버십) 인증 ----------
    회원가입 항목: 이메일, 비밀번호, 주소, 회사, 직급
-   주소/회사/직급은 user_metadata로 전달 → DB 트리거가 profiles 테이블에 자동 저장 */
-async function signUpMember({ email, password, address, company, position }) {
+   주소/회사/직급은 user_metadata로 전달 → DB 트리거가 profiles 테이블에 자동 저장
+
+   광고성 정보 수신 동의(선택, 설계 10장)
+     promoUse·emailAds 를 주지 않으면 가입 폼의 두 칸(#msPromoUse, #msEmailAds)을
+     id 로 직접 읽는다. 가입 제출 처리는 site.js 에 있는데, 그 큰 파일을 고치지 않으려고
+     여기서 읽는다. 하나라도 체크했을 때만 메타데이터로 넘기고, DB 트리거
+     (supabase-marketing-consent.sql 의 handle_new_user_marketing)가 상태와 이력을 쓴다.
+     가입이 끝나면 'tenai:marketing-signup' 사건을 띄워 hanpan-member.js 가 결과 팝업을 연다. */
+const MARKETING_TEXT_VERSION = '2026-11-20';   // hanpan-member.js 의 같은 이름 상수와 함께 고친다
+
+function checkedById(id) {
+    if (typeof document === 'undefined') return false;
+    const el = document.getElementById(id);
+    return !!(el && el.checked);
+}
+
+async function signUpMember({ email, password, address, company, position, promoUse, emailAds }) {
     if (mode !== 'supabase') throw new Error('Supabase 연결 시 사용할 수 있습니다.');
-    const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: {
-            data: {
-                address: (address || '').slice(0, 200),
-                company: (company || '').slice(0, 100),
-                position: (position || '').slice(0, 60)
-            }
-        }
-    });
+    const promo = typeof promoUse === 'boolean' ? promoUse : checkedById('msPromoUse');
+    const ads = typeof emailAds === 'boolean' ? emailAds : checkedById('msEmailAds');
+    const meta = {
+        address: (address || '').slice(0, 200),
+        company: (company || '').slice(0, 100),
+        position: (position || '').slice(0, 60)
+    };
+    // 둘 다 체크하지 않았으면 넘기지 않는다 — 의사 표시가 없으므로 기록하지 않는다
+    if (promo || ads) {
+        meta.marketing_promo_use = promo;
+        meta.marketing_email_ads = ads;
+        meta.marketing_text_version = MARKETING_TEXT_VERSION;
+    }
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: meta } });
     if (error) throw error;
+    const needsEmailConfirm = !data.session;
+    /* 이미 가입된 주소면 Supabase 는 오류 대신 identities 가 빈 가짜 사용자를 돌려준다.
+       그때는 새 회원이 생기지 않았으므로(트리거도 돌지 않는다) 결과 팝업을 띄우지 않는다. */
+    const isNewUser = !!(data.user && !(Array.isArray(data.user.identities) && data.user.identities.length === 0));
+    if ((promo || ads) && isNewUser && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tenai:marketing-signup', {
+            detail: {
+                promoUse: promo,
+                emailAds: ads,
+                processedAt: data.user.created_at || new Date().toISOString(),
+                needsEmailConfirm
+            }
+        }));
+    }
     // Confirm email 이 켜져 있으면 session 이 null → 이메일 인증 필요
-    return { user: data.user, needsEmailConfirm: !data.session };
+    return { user: data.user, needsEmailConfirm };
 }
 
 async function signInMember(email, password) {
@@ -1232,6 +1264,50 @@ function onMemberAuthChange(cb) {
     return () => data.subscription.unsubscribe();
 }
 
+/* ---------- 광고성 정보 수신 동의 (회원 페이지, hanpan-member.js) ----------
+   상태·이력은 표를 직접 읽는다 — RLS 가 본인 행만 보여 준다.
+   바꾸기는 set_marketing_consent 함수로만 한다(부른 회원 본인 것만 바뀐다).
+   설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 10-2 */
+
+/* 행이 없으면 null — 아직 고른 적이 없다(회원 페이지에서 카드로 묻는다). */
+async function getMarketingConsent() {
+    if (mode !== 'supabase') return null;
+    const { data, error } = await sb.from('marketing_consents')
+        .select('promo_use, promo_use_at, email_ads, email_ads_at, updated_at')
+        .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return {
+        promoUse: !!data.promo_use,
+        promoUseAt: data.promo_use_at || null,
+        emailAds: !!data.email_ads,
+        emailAdsAt: data.email_ads_at || null,
+        updatedAt: data.updated_at
+    };
+}
+
+/* 본인 이력(오래된 것부터). '내 정보'에서 동의마다 마지막으로 바꾼 날을 셀 때 쓴다. */
+async function listMarketingConsentLog() {
+    if (mode !== 'supabase') return [];
+    const { data, error } = await sb.from('marketing_consent_log')
+        .select('promo_use, email_ads, created_at')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
+    if (error) throw error;
+    return data || [];
+}
+
+async function setMarketingConsent(promoUse, emailAds) {
+    if (mode !== 'supabase') throw new Error('Supabase 연결 시 사용할 수 있습니다.');
+    const { data, error } = await sb.rpc('set_marketing_consent', {
+        p_promo_use: !!promoUse,
+        p_email_ads: !!emailAds,
+        p_text_version: MARKETING_TEXT_VERSION
+    });
+    if (error) throw error;
+    return { processedAt: data && data.processedAt ? String(data.processedAt) : new Date().toISOString() };
+}
+
 /* ---------- 공개 API (index.html / admin.html 인라인 스크립트에서 사용) ---------- */
 window.TenStore = {
     mode,
@@ -1253,6 +1329,8 @@ window.TenStore = {
     getMemberProfile, isAdminUser,
     /* 한판 보안키 */
     listHanpanKeys, issueHanpanKey, revokeHanpanKey, onMemberAuthChange,
+    /* 광고성 정보 수신 동의 */
+    getMarketingConsent, listMarketingConsentLog, setMarketingConsent,
     /* 접속 통계 */
     trackView, getVisitStats,
     /* 상담 신청 */

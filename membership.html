@@ -172,6 +172,8 @@
                     <p>TEN AI 멤버십 회원으로 로그인되어 있습니다.</p>
                     <div class="profile-head" id="profileHead" hidden></div>
                     <div class="profile-rows" id="profileRows"></div>
+                    <!-- 광고성 정보 수신 동의(선택): 카드 또는 두 동의 칸. hanpan-member.js 가 그린다. 설계 10-1 -->
+                    <div class="consent-box" id="marketingConsentRoot" aria-live="polite" hidden></div>
                     <button class="btn-secondary" id="memberLogoutBtn" style="width:100%; justify-content:center; margin-top:1.2rem;">로그아웃</button>
                 </div>
 
@@ -194,6 +196,21 @@
                         <span class="field"><label for="msAddress">주소 <span class="field-hint">(선택 · 시/구 정도만)</span></label><input type="text" id="msAddress" placeholder="예: 서울시 서초구" maxlength="200"></span>
                         <span class="field"><label for="msCompany">회사명 <span class="field-hint">(선택)</span></label><input type="text" id="msCompany" maxlength="100"></span>
                         <span class="field"><label for="msPosition">직급 <span class="field-hint">(선택)</span></label><input type="text" id="msPosition" maxlength="60"></span>
+                        <!-- 광고성 정보 수신 동의(선택, 설계 10-1). 두 칸은 처음에 체크하지 않은 상태로 두고, 따로 고른다.
+                             값은 data-store.js 의 signUpMember 가 id 로 읽는다. -->
+                        <fieldset class="consent-signup">
+                            <legend class="consent-lead">선택 동의 (동의하지 않아도 가입, 한판 내려받기, 보안키 발급에 제한이 없습니다)</legend>
+                            <div class="consent-item">
+                                <label class="consent-check" for="msPromoUse"><input type="checkbox" id="msPromoUse"> <span class="consent-name">[선택] 홍보·광고 목적의 개인정보 이용 동의</span></label>
+                                <p class="consent-purpose">목적: TEN AI의 광고성 정보(트렌드 메일, 제품·행사 안내) 발송</p>
+                                <p class="consent-detail">항목: 이메일, 이름 / 보유: 동의를 철회하거나 탈퇴할 때까지</p>
+                            </div>
+                            <div class="consent-item">
+                                <label class="consent-check" for="msEmailAds"><input type="checkbox" id="msEmailAds"> <span class="consent-name">[선택] 광고성 정보 수신 동의 (이메일)</span></label>
+                                <p class="consent-detail">TEN AI가 AI 트렌드 메일과 제품·행사 안내 같은 광고성 정보를 이메일로 보냅니다.</p>
+                            </div>
+                            <p class="consent-foot">언제든 회원 페이지 '내 정보'에서 철회할 수 있습니다.</p>
+                        </fieldset>
                         <button type="submit" class="btn-primary" style="border:none; width:100%; justify-content:center;">회원가입</button>
                     </form>
 
@@ -237,6 +254,18 @@
             <div class="hanpan-dialog-actions">
                 <button type="submit" class="btn-primary" value="revoke">폐기</button>
                 <button type="submit" class="btn-secondary" value="cancel" autofocus>취소</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- 광고성 정보 수신 동의 처리 결과(설계 10-1): 전송자, 처리 내용, 날짜, 처리 결과. 광고를 넣지 않는다. -->
+    <dialog class="hanpan-dialog consent-dialog" id="consentResultDialog" aria-labelledby="consentResultTitle">
+        <form method="dialog">
+            <h3 class="consent-result-title" id="consentResultTitle">수신 동의 처리 결과 안내</h3>
+            <p class="consent-result-lead" id="consentResultLead" hidden></p>
+            <div class="consent-result-body" id="consentResultBody"></div>
+            <div class="hanpan-dialog-actions">
+                <button type="submit" class="btn-primary" value="ok" autofocus>확인</button>
             </div>
         </form>
     </dialog>

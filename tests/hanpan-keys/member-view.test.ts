@@ -11,6 +11,13 @@ import {
   liveKeyCount,
   pickWindowsAsset,
   issueErrorText,
+  MARKETING_TEXT_VERSION,
+  CONSENT_CARD_SNOOZE_MS,
+  consentResultText,
+  consentAction,
+  kstLongDate,
+  lastChangedAt,
+  isCardSnoozed,
 } from '../../hanpan-member.js'
 
 const row = (over: Record<string, unknown>) => ({
@@ -113,4 +120,75 @@ test('issue errors read like the spec', () => {
   assert.equal(issueErrorText(401, 'unauthorized'), '로그인이 끝났습니다. 다시 로그인해 주세요.')
   assert.equal(issueErrorText(500, ''), '보안키를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.')
   assert.equal(issueErrorText(0, 'network'), '보안키를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.')
+})
+
+/* ---------- 광고성 정보 수신 동의(설계 10장) ---------- */
+
+test('the consent text version is the launch date', () => {
+  assert.equal(MARKETING_TEXT_VERSION, '2026-11-20')
+})
+
+test('the result text names the sender, the action and the date', () => {
+  assert.match(consentResultText('agree', '2026-11-20T03:00:00.000Z'), /TEN AI.*2026년 11월 20일/s)
+  // 한국 날짜로 센다: UTC 11/19 16:00 = KST 11/20 01:00
+  assert.match(consentResultText('agree', '2026-11-19T16:00:00.000Z'), /2026년 11월 20일/)
+  assert.doesNotMatch(consentResultText('agree', '2026-11-20T03:00:00.000Z'), /오늘/)
+  assert.match(consentResultText('agree', '2026-11-20T03:00:00.000Z'), /처리 내용: 광고성 정보 수신 동의$/m)
+  assert.match(consentResultText('refuse', '2026-11-20T03:00:00.000Z'), /처리 내용: 광고성 정보 수신 거부$/m)
+  assert.match(consentResultText('withdraw', '2026-11-20T03:00:00.000Z'), /처리 내용: 광고성 정보 수신 동의 철회$/m)
+  assert.match(consentResultText('agree', '2026-11-20T03:00:00.000Z'), /^처리 결과: /m)
+})
+
+test('the result text shows each consent on its own line when the state is given', () => {
+  const text = consentResultText('agree', '2026-11-20T03:00:00.000Z', { promoUse: true, emailAds: false })
+  assert.match(text, /^· 홍보·광고 목적의 개인정보 이용 동의: 동의함$/m)
+  assert.match(text, /^· 광고성 정보 수신 동의 \(이메일\): 동의하지 않음$/m)
+  // 줄마다 따로 번역되도록 한 줄에 한 문장
+  assert.ok(text.split('\n').every((line) => line.trim().length > 0))
+})
+
+test('kstLongDate writes a Korean calendar date', () => {
+  assert.equal(kstLongDate('2026-11-20T03:00:00.000Z'), '2026년 11월 20일')
+  assert.equal(kstLongDate('2026-12-31T15:00:00+00:00'), '2027년 1월 1일')
+  assert.equal(kstLongDate('nope'), null)
+})
+
+test('the action follows what changed', () => {
+  const s = (promoUse: boolean, emailAds: boolean) => ({ promoUse, emailAds })
+  // 처음 고를 때
+  assert.equal(consentAction(null, s(true, true)), 'agree')
+  assert.equal(consentAction(null, s(true, false)), 'agree')
+  assert.equal(consentAction(null, s(false, false)), 'refuse')
+  // 이미 고른 뒤
+  assert.equal(consentAction(s(false, false), s(false, true)), 'agree')
+  assert.equal(consentAction(s(true, true), s(true, false)), 'withdraw')
+  assert.equal(consentAction(s(true, false), s(false, false)), 'withdraw')
+  assert.equal(consentAction(s(false, false), s(false, false)), 'refuse')
+})
+
+test('the last change of each consent comes from the log', () => {
+  const log = [
+    { promo_use: true, email_ads: true, created_at: '2026-11-20T03:00:00.000Z' },
+    { promo_use: true, email_ads: false, created_at: '2026-11-22T03:00:00.000Z' },
+    { promo_use: true, email_ads: false, created_at: '2026-11-23T03:00:00.000Z' },
+  ]
+  assert.deepEqual(lastChangedAt(log), {
+    promoUse: '2026-11-20T03:00:00.000Z',
+    emailAds: '2026-11-22T03:00:00.000Z',
+  })
+  assert.deepEqual(lastChangedAt([]), { promoUse: null, emailAds: null })
+  // 순서가 섞여 와도 시각 순으로 본다
+  assert.deepEqual(lastChangedAt([log[1], log[0]]), {
+    promoUse: '2026-11-20T03:00:00.000Z',
+    emailAds: '2026-11-22T03:00:00.000Z',
+  })
+})
+
+test('closing the card hides it for 7 days in this browser', () => {
+  assert.equal(CONSENT_CARD_SNOOZE_MS, 7 * 24 * 3600 * 1000)
+  const closed = Date.parse('2026-11-20T03:00:00.000Z')
+  assert.equal(isCardSnoozed(String(closed), new Date(closed + CONSENT_CARD_SNOOZE_MS - 1)), true)
+  assert.equal(isCardSnoozed(String(closed), new Date(closed + CONSENT_CARD_SNOOZE_MS)), false)
+  assert.equal(isCardSnoozed(null, new Date(closed)), false)
+  assert.equal(isCardSnoozed('garbage', new Date(closed)), false)
 })

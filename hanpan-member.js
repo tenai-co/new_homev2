@@ -1,7 +1,8 @@
 /* =====================================================================
    한판 영역 — 회원 페이지(membership.html)의 내려받기 · 보안키 발급/목록/폐기
+   광고성 정보 수신 동의 — '내 정보'의 동의 카드 · 두 동의 칸 · 처리 결과 팝업
    ---------------------------------------------------------------------
-   설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 9장
+   설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 9장, 10장
 
    이 파일은 두 부분이다.
      1) 순수 함수와 상수 (export) — Node 시험(tests/hanpan-keys/member-view.test.ts)이
@@ -104,18 +105,113 @@ export function issueErrorText(status, error) {
   return '보안키를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
 }
 
+
+/* ---------- 광고성 정보 수신 동의 (설계 10장) ----------
+   두 동의는 법이 다르다(개인정보 보호법 제22조①7호, 정보통신망법 제50조①).
+   어느 화면에서나 칸 두 개로 따로 고르고, 한 단추로 둘을 함께 받지 않는다. */
+
+// 화면에 보인 동의 글의 판. data-store.js 의 같은 이름 상수와 함께 고친다.
+export const MARKETING_TEXT_VERSION = '2026-11-20'
+// 카드의 [닫기]: 이 브라우저에서 7일 동안 다시 띄우지 않는다.
+export const CONSENT_CARD_SNOOZE_MS = 7 * 24 * 3600 * 1000
+
+const CONSENT_NAMES = {
+  promoUse: '홍보·광고 목적의 개인정보 이용 동의',
+  emailAds: '광고성 정보 수신 동의 (이메일)',
+}
+
+/** 시각을 한국 날짜 '2026년 11월 20일' 로. 읽지 못하면 null. */
+export function kstLongDate(ts) {
+  const t = Date.parse(String(ts || ''))
+  if (!Number.isFinite(t)) return null
+  const d = new Date(t + KST_MS)
+  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`
+}
+
+/** 무엇을 처리했는지. prev 가 없으면(처음 고름) 하나라도 켜면 동의, 아니면 거부.
+ *  이미 고른 뒤에는 켜 있던 것을 하나라도 끄면 철회, 새로 켜면 동의, 그 밖에는 거부. */
+export function consentAction(prev, next) {
+  const on = !!(next && (next.promoUse || next.emailAds))
+  if (!prev) return on ? 'agree' : 'refuse'
+  if ((prev.promoUse && !next.promoUse) || (prev.emailAds && !next.emailAds)) return 'withdraw'
+  if ((!prev.promoUse && next.promoUse) || (!prev.emailAds && next.emailAds)) return 'agree'
+  return on ? 'agree' : 'refuse'
+}
+
+const ACTION_LABELS = {
+  agree: '광고성 정보 수신 동의',
+  refuse: '광고성 정보 수신 거부',
+  withdraw: '광고성 정보 수신 동의 철회',
+}
+
+/** 처리 결과 팝업 글(설계 10-1). 전송자, 처리 내용, 한국어 날짜, 처리 결과를 담는다. 광고는 넣지 않는다.
+ *  state({ promoUse, emailAds })를 주면 두 동의의 지금 상태를 한 줄씩 덧붙인다.
+ *  화면은 한 줄을 한 문단으로 그린다(영어 사전이 줄마다 찾도록). */
+export function consentResultText(action, processedAt, state) {
+  const lines = [
+    '전송자: TEN AI',
+    `처리 내용: ${ACTION_LABELS[action] || ACTION_LABELS.agree}`,
+    `처리 일자: ${kstLongDate(processedAt) || kstLongDate(new Date().toISOString())}`,
+    '처리 결과: 요청하신 내용이 정상 처리되었습니다.',
+  ]
+  if (state) {
+    lines.push(`· ${CONSENT_NAMES.promoUse}: ${state.promoUse ? '동의함' : '동의하지 않음'}`)
+    lines.push(`· ${CONSENT_NAMES.emailAds}: ${state.emailAds ? '동의함' : '동의하지 않음'}`)
+  }
+  lines.push('트렌드 메일은 두 동의가 모두 되어 있을 때만 보냅니다.')
+  lines.push("언제든 회원 페이지 '내 정보'에서 바꿀 수 있습니다.")
+  return lines.join('\n')
+}
+
+/** 이력(marketing_consent_log 행)에서 동의마다 마지막으로 값이 바뀐 시각. 없으면 null. */
+export function lastChangedAt(log) {
+  const rows = (log || [])
+    .filter((r) => r && Number.isFinite(Date.parse(r.created_at)))
+    .slice()
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+  const out = { promoUse: null, emailAds: null }
+  let prev = null
+  for (const r of rows) {
+    if (!prev || prev.promo_use !== r.promo_use) out.promoUse = r.created_at
+    if (!prev || prev.email_ads !== r.email_ads) out.emailAds = r.created_at
+    prev = r
+  }
+  return out
+}
+
+/** 카드를 [닫기]로 숨긴 지 7일이 안 됐는지. stored 는 닫은 시각(ms) 글자. */
+export function isCardSnoozed(stored, now) {
+  const closed = Number(stored)
+  if (!stored || !Number.isFinite(closed)) return false
+  return now.getTime() < closed + CONSENT_CARD_SNOOZE_MS
+}
+
 /* ---------- 화면 연결 (브라우저에서만) ---------- */
 
-if (typeof document !== 'undefined') mountHanpan()
+if (typeof document !== 'undefined') {
+  mountHanpan()
+  mountMarketingConsent()
+}
+
+/* 알림: site.js 의 showToast 는 모듈 안이라 닿지 않는다. 같은 #toast 를 쓴다. */
+let toastTimer
+function toast(msg) {
+  const el = document.getElementById('toast')
+  if (!el) return
+  el.textContent = msg
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200)
+}
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+))
 
 function mountHanpan() {
   const root = document.getElementById('hanpanRoot')
   const store = window.TenStore
   if (!root || !store) return
-
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ))
 
   const state = {
     memberId: undefined,   // undefined: 아직 모름, null: 로그인 전
@@ -125,17 +221,6 @@ function mountHanpan() {
     termsChecked: false,
     savedKeyText: null,    // 이번 방문에 받은 키 파일 글 — [다시 저장]용
     release: undefined,    // undefined: 아직 안 물음, null: 실패
-  }
-
-  /* 알림: site.js 의 showToast 는 모듈 안이라 닿지 않는다. 같은 #toast 를 쓴다. */
-  let toastTimer
-  function toast(msg) {
-    const el = document.getElementById('toast')
-    if (!el) return
-    el.textContent = msg
-    el.classList.add('show')
-    clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => el.classList.remove('show'), 3200)
   }
 
   function saveKeyFile(text) {
@@ -386,4 +471,213 @@ function mountHanpan() {
   } else {
     onAuth(null)
   }
+}
+
+/* ---------- 광고성 정보 수신 동의 화면 ----------
+   '내 정보'(#memberProfileView) 안의 #marketingConsentRoot 에 그린다.
+     - 아직 고른 적이 없으면(행 없음) 카드: 두 칸(처음엔 해제) + [저장] · [닫기]
+       [저장]은 체크한 그대로 기록한다(둘 다 비우면 "받지 않음"). [닫기]는 기록하지 않고
+       이 브라우저에서 7일 동안 숨긴다. 내려받기·보안키 발급과는 무관하다.
+     - 그 밖에는 두 동의를 따로 켜고 끄는 칸 둘과 각각 마지막으로 바꾼 날.
+   처리할 때마다 결과 팝업(#consentResultDialog)을 띄운다. 가입 폼에서 체크하고 가입한 경우는
+   data-store.js 의 signUpMember 가 띄우는 'tenai:marketing-signup' 사건을 받아 띄운다. */
+
+const CARD_CLOSED_KEY = 'tenai_consent_card_closed:'
+
+function consentItemHtml(key, id, checked, opts) {
+  const role = opts.switches ? ' role="switch"' : ''
+  const dis = opts.disabled ? ' disabled' : ''
+  const head =
+    `<label class="consent-check" for="${id}">` +
+      `<input type="checkbox" id="${id}" data-consent="${key}"${role}${checked ? ' checked' : ''}${dis}> ` +
+      `<span class="consent-name">[선택] ${CONSENT_NAMES[key]}</span>` +
+    '</label>'
+  const body = key === 'promoUse'
+    ? '<p class="consent-purpose">목적: TEN AI의 광고성 정보(트렌드 메일, 제품·행사 안내) 발송</p>' +
+      '<p class="consent-detail">항목: 이메일, 이름 / 보유: 동의를 철회하거나 탈퇴할 때까지</p>'
+    : '<p class="consent-detail">TEN AI가 AI 트렌드 메일과 제품·행사 안내 같은 광고성 정보를 이메일로 보냅니다.</p>'
+  const date = opts.dateText ? `<p class="consent-date">${esc(opts.dateText)}</p>` : ''
+  return `<div class="consent-item">${head}${body}${date}</div>`
+}
+
+function mountMarketingConsent() {
+  const store = window.TenStore
+  if (!store || store.mode !== 'supabase') return
+  const root = document.getElementById('marketingConsentRoot')
+  const dialog = document.getElementById('consentResultDialog')
+
+  const state = {
+    memberId: undefined,
+    consent: undefined,   // undefined: 읽는 중, null: 아직 고른 적 없음
+    log: [],
+    loadError: false,
+    saving: false,
+    closedNow: false,     // localStorage 를 못 쓰는 브라우저에서 이번 방문만이라도 숨긴다
+  }
+
+  /* --- 결과 팝업 --- */
+
+  function showResult(action, processedAt, next, lead) {
+    const text = consentResultText(action, processedAt, next)
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      window.alert((lead ? lead + '\n\n' : '') + text)
+      return
+    }
+    const leadEl = dialog.querySelector('#consentResultLead')
+    if (leadEl) {
+      leadEl.textContent = lead || ''
+      leadEl.hidden = !lead
+    }
+    const body = dialog.querySelector('#consentResultBody')
+    if (body) {
+      body.innerHTML = text.split('\n')
+        .map((line) => `<p${line.startsWith('· ') ? ' class="consent-result-state"' : ''}>${esc(line)}</p>`)
+        .join('')
+    }
+    if (dialog.open) dialog.close()
+    dialog.showModal()
+  }
+
+  window.addEventListener('tenai:marketing-signup', (e) => {
+    const d = e.detail || {}
+    const next = { promoUse: !!d.promoUse, emailAds: !!d.emailAds }
+    const lead = d.needsEmailConfirm
+      ? '가입 신청이 끝났습니다. 이메일로 보낸 인증 링크를 확인한 뒤 로그인해 주세요.'
+      : '회원가입이 완료되었습니다.'
+    showResult(consentAction(null, next), d.processedAt, next, lead)
+  })
+
+  if (!root) return
+
+  /* --- 그리기 --- */
+
+  function cardSnoozed() {
+    if (state.closedNow) return true
+    try {
+      return isCardSnoozed(localStorage.getItem(CARD_CLOSED_KEY + state.memberId), new Date())
+    } catch (e) {
+      return false
+    }
+  }
+
+  function cardHtml() {
+    return (
+      '<div class="consent-card" role="group" aria-labelledby="consentCardTitle">' +
+        '<h4 class="consent-title" id="consentCardTitle">광고성 정보 수신 동의 (선택)</h4>' +
+        '<p class="consent-lead">선택 동의 (동의하지 않아도 가입, 한판 내려받기, 보안키 발급에 제한이 없습니다)</p>' +
+        consentItemHtml('promoUse', 'mcPromoUse', false, { disabled: state.saving }) +
+        consentItemHtml('emailAds', 'mcEmailAds', false, { disabled: state.saving }) +
+        "<p class=\"consent-foot\">언제든 회원 페이지 '내 정보'에서 철회할 수 있습니다.</p>" +
+        '<div class="consent-actions">' +
+          `<button type="button" class="btn-primary" data-consent-act="save"${state.saving ? ' disabled aria-busy="true"' : ''}>저장</button>` +
+          `<button type="button" class="btn-secondary" data-consent-act="close"${state.saving ? ' disabled' : ''}>닫기</button>` +
+        '</div>' +
+      '</div>'
+    )
+  }
+
+  function dateText(key) {
+    const c = state.consent
+    if (!c) return '아직 고르지 않았습니다'
+    const changed = lastChangedAt(state.log)[key] || (key === 'promoUse' ? c.promoUseAt : c.emailAdsAt) || c.updatedAt
+    const day = kstLongDate(changed)
+    return day ? `마지막 변경: ${day}` : ''
+  }
+
+  function settingsHtml() {
+    const c = state.consent || { promoUse: false, emailAds: false }
+    const opts = (key) => ({ switches: true, disabled: state.saving, dateText: dateText(key) })
+    return (
+      '<div class="consent-settings" role="group" aria-labelledby="consentSettingsTitle">' +
+        '<h4 class="consent-title" id="consentSettingsTitle">광고성 정보 수신 (선택)</h4>' +
+        consentItemHtml('promoUse', 'mpPromoUse', c.promoUse, opts('promoUse')) +
+        consentItemHtml('emailAds', 'mpEmailAds', c.emailAds, opts('emailAds')) +
+        '<p class="consent-note">트렌드 메일은 두 동의가 모두 켜져 있어야 보냅니다.</p>' +
+      '</div>'
+    )
+  }
+
+  function render() {
+    let body = ''
+    if (state.memberId && state.loadError) {
+      body = '<p class="consent-empty">수신 동의 상태를 읽지 못했습니다. 페이지를 새로 고쳐 주세요.</p>'
+    } else if (state.memberId && state.consent !== undefined) {
+      body = state.consent === null && !cardSnoozed() ? cardHtml() : settingsHtml()
+    }
+    root.innerHTML = body
+    root.hidden = !body
+  }
+
+  /* --- 자료 --- */
+
+  async function load() {
+    try {
+      const [consent, log] = await Promise.all([store.getMarketingConsent(), store.listMarketingConsentLog()])
+      state.consent = consent
+      state.log = log
+      state.loadError = false
+    } catch (e) {
+      console.warn('[consent] 수신 동의 상태 실패', e)
+      state.loadError = true
+    }
+    render()
+  }
+
+  async function save(next) {
+    if (state.saving) return
+    const prev = state.consent || null
+    state.saving = true
+    render()
+    try {
+      const r = await store.setMarketingConsent(next.promoUse, next.emailAds)
+      state.saving = false
+      await load()
+      showResult(consentAction(prev, next), r.processedAt, next)
+    } catch (e) {
+      console.warn('[consent] 저장 실패', e)
+      state.saving = false
+      render()   // 칸을 저장된 상태로 되돌린다
+      toast('수신 동의를 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.')
+    }
+  }
+
+  function closeCard() {
+    state.closedNow = true
+    try { localStorage.setItem(CARD_CLOSED_KEY + state.memberId, String(Date.now())) } catch (e) { /* 이번 방문만 숨긴다 */ }
+    render()
+  }
+
+  const checked = (id) => {
+    const el = root.querySelector('#' + id)
+    return !!(el && el.checked)
+  }
+
+  root.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-consent-act]')
+    if (!el || !root.contains(el)) return
+    if (el.dataset.consentAct === 'save') save({ promoUse: checked('mcPromoUse'), emailAds: checked('mcEmailAds') })
+    else if (el.dataset.consentAct === 'close') closeCard()
+  })
+
+  // '내 정보'의 두 칸: 하나를 바꾸면 그 하나만 바뀐 상태로 바로 저장한다
+  root.addEventListener('change', (e) => {
+    const el = e.target.closest('.consent-settings [data-consent]')
+    if (!el) return
+    save({ promoUse: checked('mpPromoUse'), emailAds: checked('mpEmailAds') })
+  })
+
+  function onAuth(memberId) {
+    const id = memberId || null
+    if (id === state.memberId) return
+    state.memberId = id
+    state.consent = undefined
+    state.log = []
+    state.loadError = false
+    state.closedNow = false
+    render()
+    if (id) load()
+  }
+
+  render()
+  if (typeof store.onMemberAuthChange === 'function') store.onMemberAuthChange(onAuth)
 }

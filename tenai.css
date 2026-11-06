@@ -1291,6 +1291,33 @@ main > section#hanpan { padding-top: 0; }  /* 위 멤버십 구역과 붙여 한
 .hanpan-dialog p { line-height: 1.7; }
 .hanpan-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .hanpan-dialog-actions .btn-primary { background: var(--jeok-ink); }
+
+/* ----- 광고성 정보 수신 동의 (가입 폼 · '내 정보' 카드와 두 칸 · 결과 팝업) — 설계 10-1 ----- */
+.consent-signup { display: grid; gap: 12px; margin: 4px 0 0; padding: 14px 16px; border: 1px solid var(--hair); border-radius: var(--radius-s); background: var(--paper); min-width: 0; }
+.consent-lead { padding: 0; color: var(--ink-2); font-size: 13px; font-weight: 600; line-height: 1.55; }
+/* legend 를 테두리 위가 아니라 상자 안에 둔다 */
+.consent-signup > legend { float: left; width: 100%; }
+.consent-item { display: grid; gap: 3px; min-width: 0; }
+.consent-check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; line-height: 1.5; }
+.consent-check input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ink); }
+.consent-check input:disabled { cursor: progress; }
+.consent-purpose, .consent-detail, .consent-date { margin: 0; padding-left: 26px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+/* 홍보 목적은 눈에 띄게(개인정보 보호법 시행령 제17조③): 굵게 · 밑줄 */
+.consent-purpose { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.consent-date { color: var(--ink-3); }
+.consent-foot, .consent-note { margin: 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.6; }
+.consent-box { display: grid; gap: 12px; margin-top: 1.2rem; }
+.consent-card, .consent-settings { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--hair); border-radius: var(--radius-s); background: var(--paper); }
+.consent-card { border-color: var(--ink); background: var(--white); }
+.consent-title { font-size: 15px; letter-spacing: -0.01em; }
+.consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.consent-actions .btn-primary, .consent-actions .btn-secondary { min-height: 40px; padding: 0 18px; font-size: 14px; }
+.consent-empty { color: var(--ink-3); font-size: 13.5px; }
+.consent-dialog .consent-result-title { font-size: 17px; letter-spacing: -0.02em; margin-bottom: 10px; }
+.consent-dialog .consent-result-lead { margin-bottom: 10px; font-weight: 600; }
+.consent-result-body { display: grid; gap: 2px; font-size: 14.5px; }
+.consent-result-body .consent-result-state { padding-left: 4px; color: var(--ink-2); }
+.consent-dialog .hanpan-dialog-actions .btn-primary { background: var(--ink); }
 @media (max-width: 767px) {
   .hanpan-mobile-note { display: block; }
 }

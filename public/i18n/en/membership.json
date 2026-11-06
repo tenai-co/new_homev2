@@ -63,7 +63,36 @@
   "로그인이 끝났습니다. 다시 로그인해 주세요.": "Your session has ended. Please log in again.",
   "보안키를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not get a security key. Please try again in a moment.",
   "보안키를 폐기했습니다.": "The security key has been revoked.",
-  "보안키를 폐기하지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not revoke the security key. Please try again in a moment."
+  "보안키를 폐기하지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not revoke the security key. Please try again in a moment.",
+  "선택 동의 (동의하지 않아도 가입, 한판 내려받기, 보안키 발급에 제한이 없습니다)": "Optional consent (you can still sign up, download Hanpan and get security keys without it)",
+  "[선택] 홍보·광고 목적의 개인정보 이용 동의": "[Optional] Consent to use of personal information for promotional and advertising purposes",
+  "목적: TEN AI의 광고성 정보(트렌드 메일, 제품·행사 안내) 발송": "Purpose: sending TEN AI advertising information (trend emails, product and event news)",
+  "항목: 이메일, 이름 / 보유: 동의를 철회하거나 탈퇴할 때까지": "Data: email, name / Kept: until you withdraw consent or close your account",
+  "[선택] 광고성 정보 수신 동의 (이메일)": "[Optional] Consent to receive advertising information (email)",
+  "TEN AI가 AI 트렌드 메일과 제품·행사 안내 같은 광고성 정보를 이메일로 보냅니다.": "TEN AI sends advertising information such as AI trend emails and product and event news by email.",
+  "언제든 회원 페이지 '내 정보'에서 철회할 수 있습니다.": "You can withdraw at any time under 'My profile' on the member page.",
+  "광고성 정보 수신 동의 (선택)": "Consent to receive advertising information (optional)",
+  "광고성 정보 수신 (선택)": "Advertising information (optional)",
+  "저장": "Save",
+  "확인": "OK",
+  "트렌드 메일은 두 동의가 모두 켜져 있어야 보냅니다.": "Trend emails are sent only when both consents are on.",
+  "아직 고르지 않았습니다": "Not chosen yet",
+  "수신 동의 상태를 읽지 못했습니다. 페이지를 새로 고쳐 주세요.": "Could not load your consent settings. Please refresh the page.",
+  "수신 동의를 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not process your consent. Please try again in a moment.",
+  "수신 동의 처리 결과 안내": "Consent processing result",
+  "가입 신청이 끝났습니다. 이메일로 보낸 인증 링크를 확인한 뒤 로그인해 주세요.": "Your sign-up has been received. Please open the verification link we emailed you, then log in.",
+  "회원가입이 완료되었습니다.": "Sign-up complete.",
+  "전송자: TEN AI": "Sender: TEN AI",
+  "처리 내용: 광고성 정보 수신 동의": "Action: consent to receive advertising information",
+  "처리 내용: 광고성 정보 수신 거부": "Action: refusal to receive advertising information",
+  "처리 내용: 광고성 정보 수신 동의 철회": "Action: withdrawal of consent to receive advertising information",
+  "처리 결과: 요청하신 내용이 정상 처리되었습니다.": "Result: your request has been processed.",
+  "· 홍보·광고 목적의 개인정보 이용 동의: 동의함": "· Use of personal information for promotional and advertising purposes: agreed",
+  "· 홍보·광고 목적의 개인정보 이용 동의: 동의하지 않음": "· Use of personal information for promotional and advertising purposes: not agreed",
+  "· 광고성 정보 수신 동의 (이메일): 동의함": "· Receiving advertising information (email): agreed",
+  "· 광고성 정보 수신 동의 (이메일): 동의하지 않음": "· Receiving advertising information (email): not agreed",
+  "트렌드 메일은 두 동의가 모두 되어 있을 때만 보냅니다.": "Trend emails are sent only when both consents are given.",
+  "언제든 회원 페이지 '내 정보'에서 바꿀 수 있습니다.": "You can change this at any time under 'My profile' on the member page."
  },
  "html": {
   "hanpanTermsLabel": "[Required] I agree to the Hanpan terms of use (<a href=\"/hanpan-terms\" target=\"_blank\" rel=\"noopener\">view</a>)"
@@ -88,6 +117,14 @@
   [
    "^폐기 (\\d{1,2}/\\d{1,2})$",
    "Revoked $1"
+  ],
+  [
+   "^처리 일자: (.+)$",
+   "Date processed: $1"
+  ],
+  [
+   "^마지막 변경: (.+)$",
+   "Last changed: $1"
   ]
  ]
 }
