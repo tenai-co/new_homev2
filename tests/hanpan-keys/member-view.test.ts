@@ -219,4 +219,9 @@ test('a signup counts as recorded only when the server stored the values that we
   assert.equal(signupConsentStored(user({ marketing_promo_use: 'true', marketing_email_ads: true }), true, true), false)
   assert.equal(signupConsentStored(null, true, true), false)
   assert.equal(signupConsentStored(user(null), true, true), false)
+  // 메일 확인을 마친 주소로 다시 가입: GoTrue 는 identities 가 빈 가짜 사용자에
+  // 방금 보낸 메타데이터를 그대로 담아 돌려준다 — 기록은 없다
+  const echoed = { marketing_promo_use: true, marketing_email_ads: true }
+  assert.equal(signupConsentStored({ id: 'u', identities: [], user_metadata: echoed }, true, true), false)
+  assert.equal(signupConsentStored({ id: 'u', user_metadata: echoed }, true, true), false)
 })

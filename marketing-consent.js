@@ -17,7 +17,11 @@ export const MARKETING_TEXT_VERSION = '2026-11-20'
  *  응답 메타데이터는 서버에 저장된 값이다. 보낸 값과 같을 때만 기록이 있다고 보고
  *  결과 팝업을 띄운다(2026-11-06 로컬에서 재현). */
 export function signupConsentStored(user, promoUse, emailAds) {
-  const meta = user && typeof user === 'object' ? user.user_metadata : null
+  /* 이미 메일 확인을 마친 주소로 다시 가입하면 GoTrue 는 가짜 사용자를 돌려준다
+     (identities 가 빈 배열이고, user_metadata 는 저장된 값이 아니라 방금 보낸 값 그대로).
+     그때는 아무것도 기록되지 않았으므로 메타데이터를 믿지 않는다. */
+  if (!user || typeof user !== 'object' || !Array.isArray(user.identities) || user.identities.length === 0) return false
+  const meta = user.user_metadata
   if (!meta || typeof meta !== 'object') return false
   return meta.marketing_promo_use === !!promoUse && meta.marketing_email_ads === !!emailAds
 }

@@ -275,6 +275,25 @@ it('re-signing up an unconfirmed address with boxes records nothing and the page
   }
 })
 
+it('re-signing up a confirmed address with boxes records nothing and the page does not claim it did', async () => {
+  // 운영 GoTrue(메일 확인 켬)는 오류 대신 identities 가 빈 가짜 사용자를 돌려주고 user_metadata 에
+  // 방금 보낸 값을 담는다(리뷰 지적, signup.go sanitizeUser). 로컬 GoTrue 는 2026-11-06 에
+  // 메일 확인을 켜도 끄도 'User already registered' 오류를 냈다. 어느 쪽이든 기록이 없어야 하고,
+  // 가짜 사용자가 오면 화면이 기록됐다고 보면 안 된다.
+  const email = `consent-it-confirmed-${randomUUID()}@example.test`
+  const c = await serviceClient().auth.admin.createUser({ email, password: PW, email_confirm: true })
+  if (c.error || !c.data.user) throw c.error ?? new Error('사용자 만들기 실패')
+  created.push(c.data.user.id)
+  const r2 = await anonClient().auth.signUp({ email, password: PW, options: { data: meta(true, true) } })
+  assert.equal(await stateOf(c.data.user.id), null, '다시 가입이 동의를 기록했다')
+  if (!r2.error && r2.data.user) {
+    assert.notEqual(r2.data.user.id === c.data.user.id && (r2.data.user.identities ?? []).length > 0, true)
+    assert.equal(signupConsentStored(r2.data.user, true, true), false)
+  } else {
+    assert.match(String(r2.error?.message), /already/i)
+  }
+})
+
 it('a first signup with boxes is seen as recorded from the response alone', async () => {
   const email = `consent-it-first-${randomUUID()}@example.test`
   const r = await anonClient().auth.signUp({ email, password: PW, options: { data: meta(true, false) } })
