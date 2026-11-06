@@ -12,3 +12,9 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# 로컬 Supabase CLI 임시 파일·비밀 (supabase/.env.example 은 남긴다)
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+!supabase/.env.example

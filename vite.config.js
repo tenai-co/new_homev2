@@ -26,7 +26,7 @@ export default defineConfig({
     // 한판 보안키 서버: 개발 중에는 로컬 Supabase 함수로 넘긴다 (운영은 netlify.toml 규칙)
     proxy: {
       '/api/keys': {
-        target: process.env.HANPAN_API_TARGET || 'http://127.0.0.1:54321',
+        target: process.env.HANPAN_API_TARGET || 'http://127.0.0.1:55321',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/keys/, '/functions/v1/hanpan-keys/keys')
       }
