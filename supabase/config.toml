@@ -426,6 +426,3 @@ enabled = true
 # 한판 보안키 서버: 활성화·상태 요청은 로그인 없이 오고, 발급·폐기는 함수 안에서 토큰을 직접 확인한다
 [functions.hanpan-keys]
 verify_jwt = false
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
-enabled = false
