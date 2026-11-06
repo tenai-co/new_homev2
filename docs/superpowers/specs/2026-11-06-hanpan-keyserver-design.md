@@ -6,7 +6,7 @@
   - 스펙 `docs/superpowers/specs/2026-11-04-hanpan-vn-securitykey-design.md` 7-6 서버 계약, 7-8 개인정보
   - 계획 `docs/superpowers/plans/2026-11-05-hanpan-securitykey.md` Task 1(형식·서명), 6(등록 요청), 12(가짜 서버), 13(정식 연결)
   - 코드 `apps/shell/src/main/securekey/format.ts` (커밋 `e60b6f56`, 이미 구현됨)
-- 상태: 승인 대기. 구현·배포·Supabase 변경은 승인 뒤에 한다.
+- 상태: 2026-11-06 사용자(혁준) 승인. 16장 결정은 따로 확정한다. 운영 배포·Supabase 변경은 구현 계획 Task 8에서 다시 확인받는다.
 
 ## 요약
 
