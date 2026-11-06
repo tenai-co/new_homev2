@@ -27,6 +27,67 @@
   "및": "and",
   "에 동의하게 됩니다.": ".",
   "예: 서울시 서초구": "e.g. Seocho-gu, Seoul",
-  "멤버십 — 내 강의실 · 핸드북 열람 권한 | TEN AI": "Membership: My classroom · Handbook access | TEN AI"
- }
+  "멤버십 — 내 강의실 · 핸드북 열람 권한 | TEN AI": "Membership: My classroom · Handbook access | TEN AI",
+  "한판": "Hanpan",
+  "11월 20일 공개": "Opens on November 20",
+  "무료 AI 오피스. Windows판은 tenai.kr 보안키로 켜집니다.": "A free AI office suite. The Windows version unlocks with a tenai.kr security key.",
+  "로그인하고 한판 받기": "Log in to get Hanpan",
+  "한판이 tenai.kr에 보내는 정보: 보안키 번호, 기기 번호의 해시값, 마지막 사용일(하루 한 번 확인)": "What Hanpan sends to tenai.kr: your security key number, a hash of your device ID, and the date you last used it (checked once a day)",
+  "용도: 보안키 확인과 회원당 3개 제한 / 문서 내용과 AI 대화는 보내지 않습니다": "Purpose: checking the security key and the limit of 3 keys per member / your documents and AI chats are never sent",
+  "지우는 방법: Windows 설정 → 앱 → 설치된 앱 → 한판 → 제거": "How to remove: Windows Settings → Apps → Installed apps → Hanpan → Uninstall",
+  "위 내용에 동의하고 한판 받기": "Agree to the above and get Hanpan",
+  "한판 받기": "Get Hanpan",
+  "Mac(베타)·다른 버전 ↗": "Mac (beta) · other versions ↗",
+  "Windows 보호 화면이 뜨면 [추가 정보] → [실행]을 누르세요.": "If a Windows protection screen appears, click [More info] → [Run anyway].",
+  "설치파일과 보안키는 한판을 쓸 PC에서 받으세요": "Download the installer and security key on the PC where you will use Hanpan",
+  "+ 보안키 받기": "+ Get a security key",
+  "등록 전": "Not registered",
+  "USB · 사용 중": "USB · In use",
+  "이 PC · 사용 중": "This PC · In use",
+  "폐기됨": "Revoked",
+  "폐기": "Revoke",
+  "취소": "Cancel",
+  "처음이라면 ① 한판 설치 ② 보안키 받기 ③ 한판을 켜고 hanpan.key 고르기": "New here? ① Install Hanpan ② Get a security key ③ Open Hanpan and choose hanpan.key",
+  "USB에 두기를 권합니다. 보안키는 회원당 3개까지 받을 수 있습니다.": "We recommend keeping it on a USB drive. Each member can get up to 3 security keys.",
+  "등록하면 보안키 번호와 마지막 사용일이 tenai.kr에 기록됩니다.": "Once registered, the key number and the date you last used it are recorded on tenai.kr.",
+  "hanpan.key를 저장했습니다. 한판 첫 화면에서 이 파일을 고르세요. 파일을 잃어버렸으면 이 키를 폐기하고 새로 받으세요.": "hanpan.key has been saved. Choose this file on Hanpan's first screen. If you lose the file, revoke this key and get a new one.",
+  "다시 저장": "Save again",
+  "보안키 목록을 읽지 못했습니다. 페이지를 새로 고쳐 주세요.": "Could not load your security keys. Please refresh the page.",
+  "보안키 목록을 읽는 중입니다.": "Loading your security keys…",
+  "아직 받은 보안키가 없습니다.": "You have no security keys yet.",
+  "이 보안키를 폐기할까요? 이 키로 등록한 한판은 다음 확인 때(하루 안) 잠깁니다. 폐기한 키는 되살릴 수 없고, 새 키를 받아 다시 등록해야 합니다.": "Revoke this security key? Hanpan registered with this key will lock at its next check (within a day). A revoked key cannot be restored; you will need to get a new key and register again.",
+  "보안키는 3개까지 받을 수 있습니다. 쓰지 않는 키를 폐기하면 새로 받을 수 있습니다.": "You can have up to 3 security keys. Revoke a key you no longer use to get a new one.",
+  "오늘은 더 받을 수 없습니다. 내일 다시 시도해 주세요.": "You cannot get more keys today. Please try again tomorrow.",
+  "한판 이용 조건이 바뀌었습니다. 페이지를 새로 고친 뒤 다시 동의해 주세요.": "The Hanpan terms of use have changed. Please refresh the page and agree again.",
+  "보안키는 11월 20일부터 받을 수 있습니다.": "Security keys are available from November 20.",
+  "로그인이 끝났습니다. 다시 로그인해 주세요.": "Your session has ended. Please log in again.",
+  "보안키를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not get a security key. Please try again in a moment.",
+  "보안키를 폐기했습니다.": "The security key has been revoked.",
+  "보안키를 폐기하지 못했습니다. 잠시 뒤 다시 시도해 주세요.": "Could not revoke the security key. Please try again in a moment."
+ },
+ "html": {
+  "hanpanTermsLabel": "[Required] I agree to the Hanpan terms of use (<a href=\"/hanpan-terms\" target=\"_blank\" rel=\"noopener\">view</a>)"
+ },
+ "patterns": [
+  [
+   "^보안키 (\\d) / 3$",
+   "Security keys $1 / 3"
+  ],
+  [
+   "^받은 날 (\\d{1,2}/\\d{1,2})$",
+   "Issued $1"
+  ],
+  [
+   "^등록 (\\d{1,2}/\\d{1,2})$",
+   "Registered $1"
+  ],
+  [
+   "^마지막 확인 (\\d{1,2}/\\d{1,2})$",
+   "Last checked $1"
+  ],
+  [
+   "^폐기 (\\d{1,2}/\\d{1,2})$",
+   "Revoked $1"
+  ]
+ ]
 }

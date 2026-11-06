@@ -219,6 +219,28 @@
         </div>
     </section>
 
+    <!-- ============ 한판 (내려받기 · 보안키) ============
+         내용은 hanpan-member.js 가 그린다. 설계 9장. -->
+    <section class="hanpan" id="hanpan" aria-labelledby="hanpanTitle">
+        <div class="wrap">
+            <div class="hanpan-card">
+                <p class="section-label">Hanpan</p>
+                <h2 class="hanpan-title" id="hanpanTitle">한판</h2>
+                <div id="hanpanRoot" aria-live="polite"></div>
+            </div>
+        </div>
+    </section>
+
+    <dialog class="hanpan-dialog" id="hanpanRevokeDialog" aria-labelledby="hanpanRevokeText">
+        <form method="dialog">
+            <p id="hanpanRevokeText">이 보안키를 폐기할까요? 이 키로 등록한 한판은 다음 확인 때(하루 안) 잠깁니다. 폐기한 키는 되살릴 수 없고, 새 키를 받아 다시 등록해야 합니다.</p>
+            <div class="hanpan-dialog-actions">
+                <button type="submit" class="btn-primary" value="revoke">폐기</button>
+                <button type="submit" class="btn-secondary" value="cancel" autofocus>취소</button>
+            </div>
+        </form>
+    </dialog>
+
     <!-- ============ 문의 CTA ============ -->
     <section class="cta" id="contact" aria-labelledby="contactTitle">
         <div class="wrap cta-grid">
@@ -306,6 +328,7 @@
 
     <script type="module" src="/i18n.js"></script>
     <script type="module" src="/data-store.js"></script>
+    <script type="module" src="/hanpan-member.js"></script>
     <script type="module" src="/site.js"></script>
     <script type="module" src="/lottie-fx.js"></script>
 </body>

@@ -1163,6 +1163,75 @@ async function deleteInquiry(id) {
     if (error) throw error;
 }
 
+/* ---------- 한판 보안키 (회원 페이지 한판 영역, hanpan-member.js) ----------
+   목록은 hanpan_keys 를 직접 읽는다 — RLS 가 본인 행만 보여 준다.
+   발급·폐기는 같은 주소의 /api/keys 로 간다(운영은 netlify.toml, 개발은 vite 프록시).
+   서버 쪽 설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 6-4 */
+const HANPAN_KEY_COLUMNS = 'key_id, status, issued_at, device_type, activated_at, revoked_at, last_seen_on';
+
+async function listHanpanKeys() {
+    if (mode !== 'supabase') return [];
+    const { data, error } = await sb.from('hanpan_keys')
+        .select(HANPAN_KEY_COLUMNS)
+        .order('issued_at', { ascending: true });
+    if (error) throw error;
+    // 폐기된 키는 뒤로 보낸다. 나머지 순서(받은 순)는 그대로 둔다(정렬은 안정적이다).
+    return (data || []).slice().sort((a, b) =>
+        (a.status === 'revoked' ? 1 : 0) - (b.status === 'revoked' ? 1 : 0));
+}
+
+async function hanpanBearer() {
+    const session = await getAdminSession();
+    return session && session.access_token ? 'Bearer ' + session.access_token : '';
+}
+
+/* 성공: { ok: true, file, text } — text 는 서버가 보낸 글 그대로(hanpan.key 로 저장한다).
+   실패: { ok: false, status, error } — status 0 은 네트워크 오류. */
+async function issueHanpanKey(termsVersion) {
+    const auth = await hanpanBearer();
+    if (!auth) return { ok: false, status: 401, error: 'unauthorized' };
+    let res;
+    try {
+        res = await fetch('/api/keys', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: auth },
+            body: JSON.stringify({ termsVersion })
+        });
+    } catch (e) {
+        return { ok: false, status: 0, error: 'network' };
+    }
+    const text = await res.text().catch(() => '');
+    let body = null;
+    try { body = JSON.parse(text); } catch (e) { /* 아래에서 처리 */ }
+    if (res.status === 201 && body && typeof body === 'object') return { ok: true, file: body, text };
+    return { ok: false, status: res.status, error: (body && typeof body.error === 'string') ? body.error : '' };
+}
+
+async function revokeHanpanKey(keyId) {
+    const auth = await hanpanBearer();
+    if (!auth) return { ok: false, status: 401 };
+    try {
+        const res = await fetch('/api/keys/' + encodeURIComponent(keyId) + '/revoke', {
+            method: 'POST',
+            headers: { Authorization: auth }
+        });
+        return { ok: res.status === 200, status: res.status };
+    } catch (e) {
+        return { ok: false, status: 0 };
+    }
+}
+
+/* 로그인 상태가 바뀔 때마다 cb(회원 번호 | null). 처음 한 번은 지금 상태로 부른다.
+   Supabase 안내대로 콜백 안에서 곧바로 Supabase 를 다시 부르지 않도록 한 박자 미룬다. */
+function onMemberAuthChange(cb) {
+    if (mode !== 'supabase') { setTimeout(() => cb(null), 0); return () => {}; }
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+        const id = session && session.user ? session.user.id : null;
+        setTimeout(() => cb(id), 0);
+    });
+    return () => data.subscription.unsubscribe();
+}
+
 /* ---------- 공개 API (index.html / admin.html 인라인 스크립트에서 사용) ---------- */
 window.TenStore = {
     mode,
@@ -1182,6 +1251,8 @@ window.TenStore = {
     signInAdmin, signOutAdmin, getAdminSession,
     signUpMember, signInMember, signOutMember, signInWithGoogle, signInWithGoogleIdToken,
     getMemberProfile, isAdminUser,
+    /* 한판 보안키 */
+    listHanpanKeys, issueHanpanKey, revokeHanpanKey, onMemberAuthChange,
     /* 접속 통계 */
     trackView, getVisitStats,
     /* 상담 신청 */
