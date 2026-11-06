@@ -1,0 +1,29 @@
+# 한판 키 서버 매일 점검 (09:00 KST). 비밀 값은 쓰지 않는다: 공개키와 카나리 키 ID만 저장소 변수로 둔다.
+name: hanpan-keyserver-check
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 키 서버 서명 확인
+        env:
+          HANPAN_KEY_PUBKEYS: ${{ vars.HANPAN_KEY_PUBKEYS }}
+          HANPAN_CANARY_KEY_ID: ${{ vars.HANPAN_CANARY_KEY_ID }}
+        run: >
+          node tools/hanpan-keyserver-check.mjs
+          --base https://tenai.kr/api
+          --key-id "$HANPAN_CANARY_KEY_ID"
+          --pubkeys "$HANPAN_KEY_PUBKEYS"
