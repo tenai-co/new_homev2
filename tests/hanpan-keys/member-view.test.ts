@@ -192,3 +192,31 @@ test('closing the card hides it for 7 days in this browser', () => {
   assert.equal(isCardSnoozed(null, new Date(closed)), false)
   assert.equal(isCardSnoozed('garbage', new Date(closed)), false)
 })
+
+/* ---------- 고침 1차(리뷰) ---------- */
+
+test('data-store.js and hanpan-member.js use one text version', async () => {
+  const shared = await import('../../marketing-consent.js')
+  assert.equal(MARKETING_TEXT_VERSION, shared.MARKETING_TEXT_VERSION)
+  // data-store.js 는 브라우저 전용이라 불러올 수 없다 — 글로 읽어 같은 곳에서 가져오는지 본다
+  const { readFile } = await import('node:fs/promises')
+  const src = await readFile(new URL('../../data-store.js', import.meta.url), 'utf8')
+  assert.match(src, /import \{[^}]*\bMARKETING_TEXT_VERSION\b[^}]*\} from '\.\/marketing-consent\.js'/)
+  assert.doesNotMatch(src, /const MARKETING_TEXT_VERSION\s*=/)
+  // 서버는 'YYYY-MM-DD' 모양만 받는다
+  assert.match(shared.MARKETING_TEXT_VERSION, /^\d{4}-\d{2}-\d{2}$/)
+})
+
+test('a signup counts as recorded only when the server stored the values that were sent', async () => {
+  const { signupConsentStored } = await import('../../marketing-consent.js')
+  const user = (m: Record<string, unknown> | null) => ({ id: 'u', identities: [{}], user_metadata: m })
+  assert.equal(signupConsentStored(user({ marketing_promo_use: true, marketing_email_ads: true }), true, true), true)
+  assert.equal(signupConsentStored(user({ marketing_promo_use: false, marketing_email_ads: true }), false, true), true)
+  // 확인 전 주소로 다시 가입: 같은 사용자가 오지만 메타데이터에 동의 값이 없다(2026-11-06 재현)
+  assert.equal(signupConsentStored(user({ email: 'a@b', email_verified: false }), true, true), false)
+  // 앞선 가입과 다른 값을 보냈다면 이번 선택은 기록되지 않았다
+  assert.equal(signupConsentStored(user({ marketing_promo_use: true, marketing_email_ads: true }), false, true), false)
+  assert.equal(signupConsentStored(user({ marketing_promo_use: 'true', marketing_email_ads: true }), true, true), false)
+  assert.equal(signupConsentStored(null, true, true), false)
+  assert.equal(signupConsentStored(user(null), true, true), false)
+})

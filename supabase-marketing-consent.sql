@@ -9,7 +9,7 @@
 --   설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 10장
 --
 -- 실행 후 확인:
---   맨 끝 확인 쿼리에 다섯 줄(표 2 · 함수 2 · 트리거 1)이 보이고,
+--   맨 끝 확인 쿼리에 여섯 줄(표 2 · 함수 2 · 트리거 2)이 보이고,
 --   set_marketing_consent 는 anon_can = false · member_can = true,
 --   handle_new_user_marketing 은 둘 다 false 면 끝.
 --
@@ -28,6 +28,7 @@
 --   set_marketing_consent() 함수             | 새로 생성 / 같은 이름이면 교체
 --   handle_new_user_marketing() 함수         | 새로 생성 / 같은 이름이면 교체
 --   on_auth_user_created_marketing 트리거    | auth.users 에 지우고 다시 만듦 (같은 내용)
+--   on_auth_user_updated_marketing 트리거    | auth.users 에 지우고 다시 만듦 (같은 내용)
 --   기존 handle_new_user · on_auth_user_created | 건드리지 않음 (트리거를 따로 단다)
 --   auth.users 의 회원 삭제                  | 그 회원의 두 표 행도 함께 지워짐 (on delete cascade)
 --   기존 테이블 · 함수 전부                  | 건드리지 않음
@@ -48,12 +49,14 @@
 --     (public · anon 에서는 거둔다). 상태를 고치고 이력을 한 줄 더한 뒤
 --     처리 시각 { processedAt } 을 돌려준다 — 화면의 결과 팝업에 쓴다.
 --
---   handle_new_user_marketing()  (트리거 on_auth_user_created_marketing)
+--   handle_new_user_marketing()  (트리거 on_auth_user_created_marketing · on_auth_user_updated_marketing)
 --     가입 때 넘긴 메타데이터 marketing_promo_use · marketing_email_ads ·
 --     marketing_text_version 을 읽는다. 둘 중 하나라도 참일 때만 source = 'signup' 으로
 --     상태와 이력을 만든다. 둘 다 거짓이거나 값이 없거나 이상하면 아무것도 쓰지 않는다
 --     (체크하지 않은 가입은 의사 표시가 없으므로 회원 페이지 카드로 다시 묻는다, 설계 10-1).
 --     어떤 값이 와도 오류를 내지 않는다 — 동의는 선택이고 가입을 막으면 안 된다.
+--     판이 'YYYY-MM-DD' 모양이 아니면 'unknown' 으로 적는다(set_marketing_consent 는 오류).
+--     메일 확인 전에 메타데이터의 동의 값이 바뀌면(같은 주소로 다시 가입) 그 값으로 다시 기록한다.
 --
 --   이력(marketing_consent_log)은 지우거나 고치지 않는다(설계 10-2: 동의 입증 책임).
 --   update 는 트리거로 막는다(관리자 권한 포함). delete 는 탈퇴 때의 cascade 때문에
@@ -153,7 +156,8 @@ begin
   if p_promo_use is null or p_email_ads is null then
     raise exception '동의 값이 비었습니다' using errcode = '22004';
   end if;
-  if p_text_version is null or length(p_text_version) not between 1 and 64 then
+  -- 판은 화면 상수 MARKETING_TEXT_VERSION 과 같은 'YYYY-MM-DD' 모양만 받는다(동의 입증용 값)
+  if p_text_version is null or p_text_version !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
     raise exception '동의 글의 판이 올바르지 않습니다' using errcode = '22023';
   end if;
 
@@ -181,29 +185,57 @@ end;
 $$;
 
 -- ---------- 6) 가입 때 함께 고른 동의 ----------
+-- insert(가입) 와 update(메일 확인 전 메타데이터가 바뀜) 두 트리거가 같은 함수를 쓴다.
+--   update 쪽은 방어용이다. 2026-11-06 로컬 GoTrue 에서는 메일 확인 전 같은 주소로 다시 가입해도
+--   메타데이터를 저장하지 않았다(그래서 화면은 응답 메타데이터로 기록 여부를 확인한다).
+--   GoTrue 판에 따라 다시 가입할 때 메타데이터를 고친다면, 그 값을 'signup' 으로 기록해
+--   화면이 띄우는 결과 팝업과 기록이 어긋나지 않게 한다.
+--   메일 확인을 마친 회원의 메타데이터 변경은 무시한다 — 그 뒤의 변경은 set_marketing_consent 로만 한다.
 create or replace function public.handle_new_user_marketing() returns trigger
 language plpgsql security definer
 set search_path = public
 as $$
 declare
   meta  jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
-  promo boolean := (meta -> 'marketing_promo_use') = 'true'::jsonb;  -- JSON 참(true)만 참으로 본다
-  email boolean := (meta -> 'marketing_email_ads') = 'true'::jsonb;
-  ver   text := left(nullif(btrim(coalesce(meta ->> 'marketing_text_version', '')), ''), 64);
+  promo boolean := coalesce((meta -> 'marketing_promo_use') = 'true'::jsonb, false);  -- JSON 참(true)만 참으로 본다
+  email boolean := coalesce((meta -> 'marketing_email_ads') = 'true'::jsonb, false);
+  ver   text := meta ->> 'marketing_text_version';
   ts    timestamptz := date_trunc('milliseconds', now());
+  old_meta jsonb;
 begin
-  promo := coalesce(promo, false);
-  email := coalesce(email, false);
+  if tg_op = 'UPDATE' then
+    if new.email_confirmed_at is not null then
+      return new;
+    end if;
+    old_meta := coalesce(old.raw_user_meta_data, '{}'::jsonb);
+    -- 동의 값이 그대로면 할 일이 없다
+    if (old_meta -> 'marketing_promo_use')    is not distinct from (meta -> 'marketing_promo_use')
+       and (old_meta -> 'marketing_email_ads')    is not distinct from (meta -> 'marketing_email_ads')
+       and (old_meta -> 'marketing_text_version') is not distinct from (meta -> 'marketing_text_version') then
+      return new;
+    end if;
+  end if;
+
   -- 체크하지 않은 가입은 의사 표시가 없다 — 아무것도 쓰지 않는다
   if not (promo or email) then
     return new;
   end if;
-  ver := coalesce(ver, 'unknown');
+  -- 판이 'YYYY-MM-DD' 모양이 아니면 'unknown' 으로 적는다(가입은 막지 않는다)
+  if ver is null or ver !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+    ver := 'unknown';
+  end if;
 
-  insert into public.marketing_consents
+  insert into public.marketing_consents as c
          (member_id, promo_use, promo_use_at, email_ads, email_ads_at, updated_at, text_version, source)
   values (new.id, promo, case when promo then ts end, email, case when email then ts end, ts, ver, 'signup')
-  on conflict (member_id) do nothing;
+  on conflict (member_id) do update
+     set promo_use    = excluded.promo_use,
+         promo_use_at = case when excluded.promo_use and not c.promo_use then ts else c.promo_use_at end,
+         email_ads    = excluded.email_ads,
+         email_ads_at = case when excluded.email_ads and not c.email_ads then ts else c.email_ads_at end,
+         updated_at   = ts,
+         text_version = excluded.text_version,
+         source       = excluded.source;
 
   insert into public.marketing_consent_log (member_id, promo_use, email_ads, text_version, source, created_at)
   values (new.id, promo, email, ver, 'signup', ts);
@@ -217,6 +249,11 @@ create trigger on_auth_user_created_marketing
   after insert on auth.users
   for each row execute function public.handle_new_user_marketing();
 
+drop trigger if exists on_auth_user_updated_marketing on auth.users;
+create trigger on_auth_user_updated_marketing
+  after update of raw_user_meta_data on auth.users
+  for each row execute function public.handle_new_user_marketing();
+
 -- ---------- 7) 함수 실행 권한 ----------
 revoke all on function public.set_marketing_consent(boolean, boolean, text) from public, anon;
 grant execute on function public.set_marketing_consent(boolean, boolean, text) to authenticated;
@@ -228,7 +265,7 @@ revoke all on function public.marketing_consent_log_no_update()  from public, an
 commit;
 
 -- ---------- 8) 확인 ----------
--- 다섯 줄(표 2 · 함수 2 · 트리거 1)이 보이고, set_marketing_consent 는 anon_can = false · member_can = true,
+-- 여섯 줄(표 2 · 함수 2 · 트리거 2)이 보이고, set_marketing_consent 는 anon_can = false · member_can = true,
 -- handle_new_user_marketing 은 둘 다 false 면 끝.
 select 'table' as kind, t.name, null::boolean as anon_can, null::boolean as member_can
   from (values ('marketing_consents'), ('marketing_consent_log')) as t(name)
@@ -245,4 +282,4 @@ union all
 select 'trigger', tgname, null, null
   from pg_trigger
  where tgrelid = 'auth.users'::regclass
-   and tgname = 'on_auth_user_created_marketing';
+   and tgname in ('on_auth_user_created_marketing', 'on_auth_user_updated_marketing');

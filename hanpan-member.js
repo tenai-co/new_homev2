@@ -110,8 +110,8 @@ export function issueErrorText(status, error) {
    두 동의는 법이 다르다(개인정보 보호법 제22조①7호, 정보통신망법 제50조①).
    어느 화면에서나 칸 두 개로 따로 고르고, 한 단추로 둘을 함께 받지 않는다. */
 
-// 화면에 보인 동의 글의 판. data-store.js 의 같은 이름 상수와 함께 고친다.
-export const MARKETING_TEXT_VERSION = '2026-11-20'
+// 화면에 보인 동의 글의 판. data-store.js 와 같은 값을 쓰도록 marketing-consent.js 한 곳에 둔다.
+export { MARKETING_TEXT_VERSION } from './marketing-consent.js'
 // 카드의 [닫기]: 이 브라우저에서 7일 동안 다시 띄우지 않는다.
 export const CONSENT_CARD_SNOOZE_MS = 7 * 24 * 3600 * 1000
 
@@ -560,17 +560,25 @@ function mountMarketingConsent() {
     }
   }
 
-  function cardHtml() {
+  /* 아직 고른 적이 없을 때(행 없음)의 첫 선택 화면.
+     - 숨기지 않았으면 카드: [저장] · [닫기]
+     - [닫기]로 숨긴 뒤에는 '내 정보'에 같은 두 칸과 [저장]만 둔다(닫기 없음).
+     어느 쪽이든 칸을 누르는 것만으로는 아무것도 기록하지 않는다. [저장]을 눌러야
+     화면에 보이는 두 칸 그대로 기록한다(체크하지 않은 칸은 "받지 않음", 설계 10-1의 카드 규칙).
+     그래서 회원이 [저장]으로 고르지 않은 것이 거부로 기록되는 일이 없다. */
+  function cardHtml(snoozed) {
+    const day = snoozed ? '아직 고르지 않았습니다' : ''
     return (
-      '<div class="consent-card" role="group" aria-labelledby="consentCardTitle">' +
-        '<h4 class="consent-title" id="consentCardTitle">광고성 정보 수신 동의 (선택)</h4>' +
+      `<div class="consent-card${snoozed ? ' is-first-choice' : ''}" role="group" aria-labelledby="consentCardTitle">` +
+        `<h4 class="consent-title" id="consentCardTitle">${snoozed ? '광고성 정보 수신 (선택)' : '광고성 정보 수신 동의 (선택)'}</h4>` +
         '<p class="consent-lead">선택 동의 (동의하지 않아도 가입, 한판 내려받기, 보안키 발급에 제한이 없습니다)</p>' +
-        consentItemHtml('promoUse', 'mcPromoUse', false, { disabled: state.saving }) +
-        consentItemHtml('emailAds', 'mcEmailAds', false, { disabled: state.saving }) +
+        consentItemHtml('promoUse', 'mcPromoUse', false, { disabled: state.saving, dateText: day }) +
+        consentItemHtml('emailAds', 'mcEmailAds', false, { disabled: state.saving, dateText: day }) +
         "<p class=\"consent-foot\">언제든 회원 페이지 '내 정보'에서 철회할 수 있습니다.</p>" +
+        '<p class="consent-foot">[저장]을 누르면 체크한 그대로 기록하고, 체크하지 않은 항목은 받지 않음으로 기록합니다.</p>' +
         '<div class="consent-actions">' +
           `<button type="button" class="btn-primary" data-consent-act="save"${state.saving ? ' disabled aria-busy="true"' : ''}>저장</button>` +
-          `<button type="button" class="btn-secondary" data-consent-act="close"${state.saving ? ' disabled' : ''}>닫기</button>` +
+          (snoozed ? '' : `<button type="button" class="btn-secondary" data-consent-act="close"${state.saving ? ' disabled' : ''}>닫기</button>`) +
         '</div>' +
       '</div>'
     )
@@ -585,7 +593,7 @@ function mountMarketingConsent() {
   }
 
   function settingsHtml() {
-    const c = state.consent || { promoUse: false, emailAds: false }
+    const c = state.consent
     const opts = (key) => ({ switches: true, disabled: state.saving, dateText: dateText(key) })
     return (
       '<div class="consent-settings" role="group" aria-labelledby="consentSettingsTitle">' +
@@ -602,7 +610,8 @@ function mountMarketingConsent() {
     if (state.memberId && state.loadError) {
       body = '<p class="consent-empty">수신 동의 상태를 읽지 못했습니다. 페이지를 새로 고쳐 주세요.</p>'
     } else if (state.memberId && state.consent !== undefined) {
-      body = state.consent === null && !cardSnoozed() ? cardHtml() : settingsHtml()
+      // 행이 없으면 늘 첫 선택 화면(카드 규칙). 두 칸을 바로 켜고 끄는 화면은 행이 생긴 뒤에만 쓴다.
+      body = state.consent === null ? cardHtml(cardSnoozed()) : settingsHtml()
     }
     root.innerHTML = body
     root.hidden = !body

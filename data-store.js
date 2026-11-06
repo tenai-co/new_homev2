@@ -20,6 +20,7 @@ import {
     CATEGORY_SCOPES, SCOPE_IDS, CATEGORY_TONES, DEFAULT_TONE,
     safeTone, COVER_OF, defaultRows
 } from './categories-default.mjs';
+import { MARKETING_TEXT_VERSION, signupConsentStored } from './marketing-consent.js';
 
 const DEFAULT_SETTINGS = {
     heroBadge: 'The 10th Intelligence for Human Progress',
@@ -141,8 +142,8 @@ async function getAdminSession() {
      id 로 직접 읽는다. 가입 제출 처리는 site.js 에 있는데, 그 큰 파일을 고치지 않으려고
      여기서 읽는다. 하나라도 체크했을 때만 메타데이터로 넘기고, DB 트리거
      (supabase-marketing-consent.sql 의 handle_new_user_marketing)가 상태와 이력을 쓴다.
-     가입이 끝나면 'tenai:marketing-signup' 사건을 띄워 hanpan-member.js 가 결과 팝업을 연다. */
-const MARKETING_TEXT_VERSION = '2026-11-20';   // hanpan-member.js 의 같은 이름 상수와 함께 고친다
+     가입이 끝나고 서버에 동의 기록이 있다고 확인될 때만 'tenai:marketing-signup' 사건을 띄워
+     hanpan-member.js 가 결과 팝업을 연다(확인 방법은 아래 signUpMember 안). */
 
 function checkedById(id) {
     if (typeof document === 'undefined') return false;
@@ -168,18 +169,27 @@ async function signUpMember({ email, password, address, company, position, promo
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: meta } });
     if (error) throw error;
     const needsEmailConfirm = !data.session;
-    /* 이미 가입된 주소면 Supabase 는 오류 대신 identities 가 빈 가짜 사용자를 돌려준다.
-       그때는 새 회원이 생기지 않았으므로(트리거도 돌지 않는다) 결과 팝업을 띄우지 않는다. */
-    const isNewUser = !!(data.user && !(Array.isArray(data.user.identities) && data.user.identities.length === 0));
-    if ((promo || ads) && isNewUser && typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('tenai:marketing-signup', {
-            detail: {
-                promoUse: promo,
-                emailAds: ads,
-                processedAt: data.user.created_at || new Date().toISOString(),
-                needsEmailConfirm
-            }
-        }));
+    if ((promo || ads) && typeof window !== 'undefined') {
+        /* 결과 팝업은 서버에 동의 기록이 있을 때만 띄운다.
+           - 세션이 있으면(메일 확인 꺼짐) 기록을 직접 다시 읽어 확인한다.
+           - 세션이 없으면(메일 확인 켜짐) 읽을 수 없다. 응답의 user_metadata 는 서버에 저장된
+             값이므로, 보낸 값이 그대로 있으면 가입 트리거가 그 값으로 기록한 것이다.
+             이미 가입한 주소로 다시 가입하면 GoTrue 는 같은 사용자를 돌려주되 새 메타데이터를
+             저장하지 않는다 — 그때는 기록이 없으므로 띄우지 않는다(signupConsentStored 설명). */
+        let record = null;
+        if (data.session) {
+            try {
+                const c = await getMarketingConsent();
+                if (c && c.promoUse === promo && c.emailAds === ads) record = { processedAt: c.updatedAt };
+            } catch (e) { console.warn('[TenStore] 가입 동의 기록 확인 실패', e); }
+        } else if (signupConsentStored(data.user, promo, ads)) {
+            record = { processedAt: data.user.created_at || new Date().toISOString() };
+        }
+        if (record) {
+            window.dispatchEvent(new CustomEvent('tenai:marketing-signup', {
+                detail: { promoUse: promo, emailAds: ads, processedAt: record.processedAt, needsEmailConfirm }
+            }));
+        }
     }
     // Confirm email 이 켜져 있으면 session 이 null → 이메일 인증 필요
     return { user: data.user, needsEmailConfirm };

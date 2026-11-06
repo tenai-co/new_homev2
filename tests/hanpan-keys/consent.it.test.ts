@@ -4,8 +4,10 @@
 //   HANPAN_IT=1 node --test "tests/hanpan-keys/consent.it.test.ts"
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { anonClient, deleteMember, newMember, serviceClient } from './local-db.ts'
+import { randomUUID } from 'node:crypto'
+import { anonClient, deleteMember, localEnv, newMember, psql, serviceClient } from './local-db.ts'
 import type { Member } from './local-db.ts'
+import { signupConsentStored } from '../../marketing-consent.js'
 
 const IT = process.env.HANPAN_IT === '1'
 const it = (name: string, fn: () => Promise<void>) =>
@@ -225,6 +227,106 @@ it('anon cannot call set_marketing_consent and members cannot write the tables',
   // 이력은 관리자 권한으로도 고칠 수 없다
   const svcUpd = await serviceClient().from('marketing_consent_log').update({ email_ads: false }).eq('member_id', m.id)
   assert.ok(svcUpd.error, '이력을 고칠 수 있었다')
+})
+
+/* ---------- 고침 1차(리뷰) ---------- */
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const meta = (promo: boolean, email: boolean, ver = TEXT) => ({
+  marketing_promo_use: promo,
+  marketing_email_ads: email,
+  marketing_text_version: ver
+})
+const PW = 'pw-consent-it-1'
+// 로컬 Auth 가 메일 확인을 건너뛰는지(config.toml [auth.email] enable_confirmations = false 이면 참)
+const autoconfirm = async (): Promise<boolean> => {
+  const { url, anonKey } = localEnv()
+  const res = await fetch(url + '/auth/v1/settings', { headers: { apikey: anonKey } })
+  const s = (await res.json()) as { mailer_autoconfirm?: boolean }
+  return s.mailer_autoconfirm !== false
+}
+// 메일 확인 전 회원을 만든다. 메일 확인이 켜져 있으면 실제 가입으로, 꺼져 있으면 관리자 API 로.
+const unconfirmed = async (email: string): Promise<string> => {
+  if (!(await autoconfirm())) {
+    const r = await anonClient().auth.signUp({ email, password: PW })
+    if (r.error || !r.data.user) throw r.error ?? new Error('가입 실패')
+    created.push(r.data.user.id)
+    return r.data.user.id
+  }
+  const r = await serviceClient().auth.admin.createUser({ email, password: PW, email_confirm: false })
+  if (r.error || !r.data.user) throw r.error ?? new Error('사용자 만들기 실패')
+  created.push(r.data.user.id)
+  return r.data.user.id
+}
+
+it('re-signing up an unconfirmed address with boxes records nothing and the page does not claim it did', async () => {
+  // 재현(2026-11-06, 메일 확인 켬): 확인 전 주소로 다시 가입하면 GoTrue 는 같은 사용자를 돌려주지만
+  // 새 메타데이터를 저장하지 않는다. 새 행이 없으므로 가입 트리거도 돌지 않는다.
+  const email = `consent-it-resignup-${randomUUID()}@example.test`
+  const id = await unconfirmed(email)
+  await sleep(2200) // 같은 주소 메일 발송 간격 제한
+  const r2 = await anonClient().auth.signUp({ email, password: PW, options: { data: meta(true, true) } })
+  assert.equal(await stateOf(id), null, '두 번째 가입이 동의를 기록했다')
+  if (!r2.error && r2.data.user) {
+    // 응답은 같은 사용자다 — identities 로는 새 가입과 구별할 수 없다
+    assert.equal(r2.data.user.id, id)
+    // 화면은 응답의 저장된 메타데이터로 기록 여부를 판단한다 → 기록 없음
+    assert.equal(signupConsentStored(r2.data.user, true, true), false)
+  }
+})
+
+it('a first signup with boxes is seen as recorded from the response alone', async () => {
+  const email = `consent-it-first-${randomUUID()}@example.test`
+  const r = await anonClient().auth.signUp({ email, password: PW, options: { data: meta(true, false) } })
+  assert.equal(r.error, null)
+  assert.ok(r.data.user)
+  created.push(r.data.user.id)
+  assert.equal(signupConsentStored(r.data.user, true, false), true)
+  assert.equal(signupConsentStored(r.data.user, true, true), false)
+  const s = await stateOf(r.data.user.id)
+  assert.ok(s)
+  assert.deepEqual([s.promo_use, s.email_ads, s.source], [true, false, 'signup'])
+})
+
+it('a metadata change before email confirmation is recorded as signup; after confirmation it is ignored', async () => {
+  const email = `consent-it-update-${randomUUID()}@example.test`
+  const id = await unconfirmed(email)
+  assert.equal(await stateOf(id), null)
+  // GoTrue 판에 따라 다시 가입할 때 메타데이터를 고칠 수 있다 — 그 경우를 직접 흉내 낸다
+  psql(`update auth.users set raw_user_meta_data = raw_user_meta_data || '${JSON.stringify(meta(false, true))}'::jsonb where id = '${id}'`)
+  const s = await stateOf(id)
+  assert.ok(s)
+  assert.deepEqual([s.promo_use, s.email_ads, s.source, s.text_version], [false, true, 'signup', TEXT])
+  assert.equal((await logOf(id)).length, 1)
+  // 동의와 무관한 메타데이터 변경은 이력을 늘리지 않는다
+  psql(`update auth.users set raw_user_meta_data = raw_user_meta_data || '{"company":"x"}'::jsonb where id = '${id}'`)
+  assert.equal((await logOf(id)).length, 1)
+
+  // 메일 확인을 마친 회원의 메타데이터 변경은 기록하지 않는다(그 뒤는 set_marketing_consent 로만)
+  // (newMember 는 가입 즉시 세션이 필요해 메일 확인이 꺼진 평소 설정에서만 돈다)
+  if (await autoconfirm()) {
+    const done = await member()
+    psql(`update auth.users set raw_user_meta_data = raw_user_meta_data || '${JSON.stringify(meta(true, true))}'::jsonb where id = '${done.id}'`)
+    assert.equal(await stateOf(done.id), null)
+  }
+})
+
+it('text_version must look like YYYY-MM-DD', async () => {
+  const m = await member()
+  for (const bad of ['v2', '2026-11-2', '2026-11-20; drop', '', '20261120']) {
+    const r = await m.client.rpc('set_marketing_consent', { p_promo_use: true, p_email_ads: false, p_text_version: bad })
+    assert.ok(r.error, `판 ${JSON.stringify(bad)} 을 받았다`)
+  }
+  assert.equal(await stateOf(m.id), null)
+  await set(m, true, false, '2026-12-01')
+  assert.equal((await stateOf(m.id))?.text_version, '2026-12-01')
+
+  // 가입 트리거는 막지 않고 'unknown' 으로 적는다
+  const g = await member(meta(true, true, 'not-a-date'))
+  const s = await stateOf(g.id)
+  assert.ok(s)
+  assert.equal(s.text_version, 'unknown')
+  assert.equal((await logOf(g.id))[0].text_version, 'unknown')
 })
 
 it('deleting the member removes the consent rows', async () => {
