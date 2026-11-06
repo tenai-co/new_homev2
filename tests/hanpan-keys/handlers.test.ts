@@ -476,3 +476,31 @@ test('routeShape hides key ids for the log', () => {
   assert.equal(routeShape('/hanpan-keys/whatever/secret'), '(other)')
   assert.equal(routeShape('/hanpan-keys/keys/a/b/c'), '(other)')
 })
+
+test('a database error answers 500 internal and logs only the first line of the error', async () => {
+  const env = setup()
+  const SECRET = 'body-secret-' + randomUUID()
+  // 다음 줄에 요청 내용이 섞인 오류라도 첫 줄만 남아야 한다
+  env.db.activate = async () => {
+    throw new Error(`hanpan_activate_key failed\ndetail: ${SECRET}`)
+  }
+  env.db.status = async () => {
+    throw { body: SECRET } // Error 가 아닌 값
+  }
+  const logged: string[] = []
+  const original = console.error
+  console.error = (...args: unknown[]) => void logged.push(args.map(String).join(' '))
+  try {
+    const key = await issueKey(env)
+    const res = await env.call('POST', '/activate', { body: { key, deviceType: 'usb', deviceId: DEVICE, note: SECRET } })
+    assert.equal(res.status, 500)
+    assert.deepEqual(await res.json(), { error: 'internal' })
+    const res2 = await env.call('GET', `/status?keyId=${key.payload.keyId}`)
+    assert.equal(res2.status, 500)
+    assert.deepEqual(await res2.json(), { error: 'internal' })
+  } finally {
+    console.error = original
+  }
+  assert.deepEqual(logged, ['hanpan-keys internal: hanpan_activate_key failed', 'hanpan-keys internal: object'])
+  assert.ok(logged.every((l) => !l.includes(SECRET) && !l.includes(DEVICE)))
+})

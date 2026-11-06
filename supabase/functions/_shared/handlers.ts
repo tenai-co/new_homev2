@@ -238,6 +238,10 @@ async function revoke(req: Request, deps: Deps, keyId: string): Promise<Response
   return json(200, { keyId, status: 'revoked' })
 }
 
+/** 로그용: Error 면 message 의 첫 줄, 아니면 종류 이름만 */
+const firstLine = (e: unknown): string =>
+  e instanceof Error ? (e.message.split(/\r?\n/, 1)[0] ?? '') : typeof e
+
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   // 서명 설정이 틀리면 모든 요청에 503(설계 8-3)
   const signer = deps.signer
@@ -250,8 +254,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (rest && rest.length === 1 && rest[0] === 'status' && m === 'GET') return await status(req, deps, signer)
     if (rest && rest.length === 2 && rest[1] === 'revoke' && m === 'POST') return await revoke(req, deps, rest[0])
     return fail(404, 'not-found')
-  } catch {
-    // DB·Auth 오류. 본문이나 키 값은 남기지 않는다
+  } catch (e) {
+    // DB·Auth 오류. 오류 글의 첫 줄만 남긴다(db.ts 가 이미 "<fn> failed" 로 줄여 둔다).
+    // 요청 본문이나 키 값은 남기지 않는다
+    console.error(`hanpan-keys internal: ${firstLine(e)}`)
     return fail(500, 'internal')
   }
 }

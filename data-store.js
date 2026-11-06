@@ -16,6 +16,7 @@
    ===================================================================== */
 import './supabase-config.js';   // window.SUPABASE_CONFIG (env 미설정 시 폴백)
 import { createClient } from '@supabase/supabase-js';
+import { selectOwnHanpanKeys } from './hanpan-keys-query.js';
 import {
     CATEGORY_SCOPES, SCOPE_IDS, CATEGORY_TONES, DEFAULT_TONE,
     safeTone, COVER_OF, defaultRows
@@ -1206,20 +1207,14 @@ async function deleteInquiry(id) {
 }
 
 /* ---------- 한판 보안키 (회원 페이지 한판 영역, hanpan-member.js) ----------
-   목록은 hanpan_keys 를 직접 읽는다 — RLS 가 본인 행만 보여 준다.
+   목록은 hanpan_keys 를 직접 읽는다 — 본인 행만 member_id 로 거른다(관리자는 RLS 로 모든 행이 보이므로).
    발급·폐기는 같은 주소의 /api/keys 로 간다(운영은 netlify.toml, 개발은 vite 프록시).
    서버 쪽 설계: docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 6-4 */
-const HANPAN_KEY_COLUMNS = 'key_id, status, issued_at, device_type, activated_at, revoked_at, last_seen_on';
-
 async function listHanpanKeys() {
     if (mode !== 'supabase') return [];
-    const { data, error } = await sb.from('hanpan_keys')
-        .select(HANPAN_KEY_COLUMNS)
-        .order('issued_at', { ascending: true });
-    if (error) throw error;
-    // 폐기된 키는 뒤로 보낸다. 나머지 순서(받은 순)는 그대로 둔다(정렬은 안정적이다).
-    return (data || []).slice().sort((a, b) =>
-        (a.status === 'revoked' ? 1 : 0) - (b.status === 'revoked' ? 1 : 0));
+    const session = await getAdminSession();
+    const memberId = session && session.user ? session.user.id : null;
+    return selectOwnHanpanKeys(sb, memberId);
 }
 
 async function hanpanBearer() {

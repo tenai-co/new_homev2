@@ -4,8 +4,20 @@
 // 새 이름 PUBLISHABLE_KEY·SECRET_KEY를 모두 받는다).
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
+
+// supabase-js 는 HANPAN_IT=1 일 때만 동적으로 불러온다. 단위 시험 glob 이 이 파일을 거쳐도
+// node_modules 없는 깨끗한 체크아웃(CI hanpan-guard)에서 ERR_MODULE_NOT_FOUND 가 나지 않게 한다.
+// `import type` 은 실행 전에 지워지므로 의존이 생기지 않는다.
+const supabaseJs = process.env.HANPAN_IT === '1' ? await import('@supabase/supabase-js') : null
+
+type CreateClient = typeof import('@supabase/supabase-js').createClient
+
+/** supabase-js 의 createClient. HANPAN_IT=1 이 아니면 부를 수 없다 */
+export const createClient: CreateClient = ((...args: Parameters<CreateClient>) => {
+  if (!supabaseJs) throw new Error('supabase-js 는 HANPAN_IT=1 일 때만 불러온다')
+  return supabaseJs.createClient(...args)
+}) as CreateClient
 
 export type LocalEnv = { url: string; anonKey: string; serviceKey: string }
 

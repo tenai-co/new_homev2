@@ -36,11 +36,14 @@ const rawPub = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).t
 const signingKeys = JSON.stringify({ [kid]: pkcs8 })
 const publicKeys = JSON.stringify({ [kid]: rawPub })
 
+// `supabase secrets set --env-file` 은 dotenv(godotenv) 규칙으로 읽는다. 홑따옴표 안은 글자 그대로라
+// JSON 의 큰따옴표·중괄호가 해석되지 않는다. 값(base64, kid 영문·숫자·._-)에는 홑따옴표가 나올 수 없다.
+const quoted = (v) => `'${v}'`
 mkdirSync(resolve(out), { recursive: true })
 const file = join(resolve(out), 'hanpan-secrets.env')
 writeFileSync(
   file,
-  `HANPAN_SIGNING_KEYS=${signingKeys}\nHANPAN_PUBLIC_KEYS=${publicKeys}\nHANPAN_ISSUE_KID=${kid}\n`,
+  `HANPAN_SIGNING_KEYS=${quoted(signingKeys)}\nHANPAN_PUBLIC_KEYS=${quoted(publicKeys)}\nHANPAN_ISSUE_KID=${quoted(kid)}\n`,
   { encoding: 'utf8', mode: 0o600, flag: 'wx' },
 )
 

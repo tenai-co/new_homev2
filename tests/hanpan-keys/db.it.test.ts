@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { anonClient, deleteMember, newMember, psql, serviceClient } from './local-db.ts'
 import type { Member } from './local-db.ts'
+import { selectOwnHanpanKeys } from '../../hanpan-keys-query.js'
 
 const IT = process.env.HANPAN_IT === '1'
 const it = (name: string, fn: () => Promise<void>) =>
@@ -252,6 +253,27 @@ it('members see only their own keys and cannot write or call the functions', asy
   psql(`update profiles set role = 'admin' where id = '${b.id}'`)
   const adminSeen = await b.client.from('hanpan_keys').select('key_id').in('key_id', [ka, kb])
   assert.equal(adminSeen.data?.length, 2)
+})
+
+it('the member page lists only the signed-in admin own keys', async () => {
+  // 회원 페이지 목록(data-store.js listHanpanKeys → selectOwnHanpanKeys)은 관리자에게도 본인 키만 보여야 한다
+  const a = await member()
+  const admin = await member()
+  const ka = (await issue(a.id)).row!.key_id
+  const own1 = (await issue(admin.id)).row!.key_id
+  const own2 = (await issue(admin.id)).row!.key_id
+  await revoke(own1, admin.id, 'member')
+  psql(`update profiles set role = 'admin' where id = '${admin.id}'`)
+
+  // 거르지 않으면 RLS 가 다른 회원의 키(ka)까지 보여 준다
+  const raw = await admin.client.from('hanpan_keys').select('key_id').in('key_id', [ka, own1, own2])
+  assert.equal(raw.data?.length, 3)
+
+  const listed = await selectOwnHanpanKeys(admin.client, admin.id)
+  // 폐기된 키는 뒤로 간다
+  assert.deepEqual(listed.map((r: { key_id: string }) => r.key_id), [own2, own1])
+  assert.ok(!listed.some((r: { key_id: string }) => r.key_id === ka))
+  assert.deepEqual(await selectOwnHanpanKeys(admin.client, null), [])
 })
 
 it('deleting the member deletes the keys', async () => {

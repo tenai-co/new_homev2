@@ -6,6 +6,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { parseEnv } from 'node:util'
 import { join, resolve } from 'node:path'
 import { createSigner } from '../../supabase/functions/_shared/signer.ts'
 import { isStatusPayload } from '../../supabase/functions/_shared/contract.ts'
@@ -72,6 +73,37 @@ function runCheck(args: string[]): Promise<{ status: number | null; out: string 
 
 const NO_STORE ={ 'cache-control': 'no-store' }
 
+/** godotenv 규칙으로 .env 글을 읽는다: 홑따옴표 안은 글자 그대로, 큰따옴표 안은 \n 등을 푼다,
+ *  따옴표 없으면 앞뒤 공백과 ` #` 뒤 주석을 뗀다 */
+function godotenv(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/.exec(line)
+    assert.ok(m, `해석할 수 없는 줄: ${line}`)
+    const v = m[2]
+    if (v.startsWith("'")) {
+      const end = v.indexOf("'", 1)
+      assert.ok(end > 0, `닫히지 않은 홑따옴표: ${line}`)
+      out[m[1]] = v.slice(1, end)
+    } else if (v.startsWith('"')) {
+      const end = v.lastIndexOf('"')
+      assert.ok(end > 0, `닫히지 않은 큰따옴표: ${line}`)
+      out[m[1]] = v.slice(1, end).replace(/\\n/g, '\n').replace(/\\(.)/g, '$1')
+    } else {
+      out[m[1]] = v.replace(/\s+#.*$/, '').trim()
+    }
+  }
+  return out
+}
+
+test('godotenv reading keeps single-quoted JSON literal', () => {
+  const json = '{"k1":"MC4CAQAwBQYDK2VwBCIEIJ1h/sZ3+v=="}'
+  assert.deepEqual(godotenv(`A='${json}'\nB="x\\ny"\nC=plain # note\n`), { A: json, B: 'x\ny', C: 'plain' })
+  assert.deepEqual({ ...parseEnv(`A='${json}'\n`) }, { A: json })
+})
+
 test('keygen refuses an output folder inside the repository', () => {
   const inside = resolve('tmp-keygen-should-not-exist')
   const r = spawnSync(process.execPath, [KEYGEN, '--kid', 'k1', '--out', inside], { encoding: 'utf8' })
@@ -89,13 +121,14 @@ test('keygen output signs documents the contract signer accepts', async () => {
   try {
     const r = spawnSync(process.execPath, [KEYGEN, '--kid', 'prod-2026', '--out', dir], { encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
-    const env: Record<string, string> = Object.fromEntries(
-      readFileSync(join(dir, 'hanpan-secrets.env'), 'utf8')
-        .split(/\r?\n/)
-        .filter(Boolean)
-        .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
-    )
+    const text = readFileSync(join(dir, 'hanpan-secrets.env'), 'utf8')
+    // 모든 값은 홑따옴표로 감싼다(supabase secrets set --env-file 의 dotenv 해석에 안전하게)
+    for (const l of text.split(/\r?\n/).filter(Boolean)) assert.match(l, /^[A-Z_]+='[^']*'$/, l)
+    const env = godotenv(text)
     assert.deepEqual(Object.keys(env).sort(), ['HANPAN_ISSUE_KID', 'HANPAN_PUBLIC_KEYS', 'HANPAN_SIGNING_KEYS'])
+    // Node 의 dotenv 해석기도 같은 값을 읽는다
+    assert.deepEqual({ ...parseEnv(text) }, env)
+    assert.equal(env.HANPAN_ISSUE_KID, 'prod-2026')
     // 화면에 비밀키가 나오면 안 된다
     for (const v of Object.values(JSON.parse(env.HANPAN_SIGNING_KEYS))) assert.ok(!r.stdout.includes(v as string))
     const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('HANPAN_KEY_PUBKEYS='))
@@ -141,7 +174,7 @@ test('check passes a good answer', async () => {
   }
 })
 
-test('check fails a wrong signature, an unknown kid, a stale serverTime and a cacheable answer', async () => {
+test('check fails a wrong signature, an unknown kid, a stale serverTime, a cacheable answer and a revoked canary', async () => {
   const k = makeKeys()
   const other = makeKeys()
   const stale = new Date(Date.now() - 6 * 60_000).toISOString()
@@ -151,6 +184,8 @@ test('check fails a wrong signature, an unknown kid, a stale serverTime and a ca
     ['stale serverTime', () => signDoc(k.privateKey, statusPayload({ serverTime: stale }), 'k1'), NO_STORE, /serverTime/],
     ['cacheable', () => signDoc(k.privateKey, statusPayload(), 'k1'), { 'cache-control': 'public, max-age=60' }, /no-store/],
     ['wrong keyId', () => signDoc(k.privateKey, statusPayload({ keyId: '00000000-0000-4000-8000-000000000000' }), 'k1'), NO_STORE, /keyId/],
+    // 카나리 키가 폐기되면 서명이 맞아도 실패(원장 판정 R5, 설계 12-3)
+    ['revoked canary', () => signDoc(k.privateKey, statusPayload({ status: 'revoked' }), 'k1'), NO_STORE, /revoked/],
   ]
   for (const [name, body, headers, re] of cases) {
     const s = await serve((_q, res) => {

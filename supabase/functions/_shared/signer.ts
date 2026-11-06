@@ -28,7 +28,8 @@ const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.c
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const fromB64 = (s: string): Uint8Array => {
+// WebCrypto 의 BufferSource 는 ArrayBuffer 기반 뷰만 받는다(SharedArrayBuffer 제외). new Uint8Array(n) 은 늘 ArrayBuffer 기반이다
+const fromB64 = (s: string): Uint8Array<ArrayBuffer> => {
   const bin = atob(s)
   const out = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)

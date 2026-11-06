@@ -106,6 +106,8 @@ export async function check({ base, keyId, pubkeys, activate, fetchImpl = fetch,
       return { ok: false, reason: 'status payload 모양이 계약과 다름' }
     }
     if (p.keyId !== keyId) return { ok: false, reason: 'status keyId 가 요청과 다름' }
+    // 카나리 키는 늘 active 여야 한다(설계 12-3). 폐기됐으면 서명이 맞아도 실패로 알린다
+    if (p.status !== 'active') return { ok: false, reason: `카나리 키 상태가 active 가 아님: ${p.status}` }
     const t = Date.parse(p.serverTime)
     if (!Number.isFinite(t) || Math.abs(t - now()) > MAX_SKEW_MS) {
       return { ok: false, reason: `serverTime 이 현재와 5분 넘게 차이남: ${p.serverTime}` }

@@ -1,4 +1,5 @@
 # 한판 키 서버 매일 점검 (09:00 KST). 비밀 값은 쓰지 않는다: 공개키와 카나리 키 ID만 저장소 변수로 둔다.
+# 저장소 변수(HANPAN_KEY_PUBKEYS, HANPAN_CANARY_KEY_ID)가 아직 없으면(Task 8 전) 실패하지 않고 알림만 남긴다.
 name: hanpan-keyserver-check
 
 on:
@@ -13,15 +14,27 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      HANPAN_KEY_PUBKEYS: ${{ vars.HANPAN_KEY_PUBKEYS }}
+      HANPAN_CANARY_KEY_ID: ${{ vars.HANPAN_CANARY_KEY_ID }}
     steps:
+      - name: 저장소 변수 확인
+        id: vars
+        run: |
+          if [ -z "$HANPAN_KEY_PUBKEYS" ] || [ -z "$HANPAN_CANARY_KEY_ID" ]; then
+            echo "::notice title=hanpan-keyserver-check::HANPAN_KEY_PUBKEYS 또는 HANPAN_CANARY_KEY_ID 저장소 변수가 비어 있어 점검을 건너뜁니다."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.vars.outputs.ready == 'true'
       - uses: actions/setup-node@v4
+        if: steps.vars.outputs.ready == 'true'
         with:
           node-version: 24
       - name: 키 서버 서명 확인
-        env:
-          HANPAN_KEY_PUBKEYS: ${{ vars.HANPAN_KEY_PUBKEYS }}
-          HANPAN_CANARY_KEY_ID: ${{ vars.HANPAN_CANARY_KEY_ID }}
+        if: steps.vars.outputs.ready == 'true'
         run: >
           node tools/hanpan-keyserver-check.mjs
           --base https://tenai.kr/api
