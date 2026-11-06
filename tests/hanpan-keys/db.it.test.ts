@@ -174,6 +174,20 @@ it('status writes last_seen_on once a day', async () => {
   assert.deepEqual(await status(randomUUID()), { outcome: 'not-found' })
 })
 
+it('status on a revoked key does not write last_seen_on', async () => {
+  const m = await member()
+  const key = (await issue(m.id)).row!.key_id
+  await revoke(key, m.id)
+  const read = () =>
+    psql(`select xmin || '|' || coalesce(last_seen_on::text, '') from hanpan_keys where key_id = '${key}'`)
+  const before = read()
+  assert.deepEqual(await status(key), { outcome: 'revoked', kid: KID })
+  assert.deepEqual(await status(key), { outcome: 'revoked', kid: KID })
+  const afterward = read()
+  assert.equal(afterward, before)
+  assert.ok(afterward.endsWith('|'), 'last_seen_on 은 비어 있어야 한다')
+})
+
 it('kst date flips at 15:00 UTC', async () => {
   assert.equal(psql(`select hanpan_key_kst_date('2026-11-20T14:59:59Z')`), '2026-11-20')
   assert.equal(psql(`select hanpan_key_kst_date('2026-11-20T15:00:00Z')`), '2026-11-21')

@@ -53,6 +53,10 @@
 --   어긋나지 않게 하려는 것이다.
 -- =====================================================================
 
+-- 한 트랜잭션으로 묶는다: 함수를 만든 뒤 실행 권한을 거두기 전, 정책을 지운 뒤 다시 만들기 전의
+-- 틈이 밖에서 보이지 않게 하려는 것이다. 중간에 오류가 나면 아무것도 바뀌지 않는다.
+begin;
+
 -- ---------- 1) 보안키 표 ----------
 create table if not exists public.hanpan_keys (
   key_id        uuid primary key default gen_random_uuid(),           -- 보안키 번호(keyId)
@@ -230,7 +234,9 @@ begin
   if r.last_seen_on is distinct from today then
     update public.hanpan_keys
        set last_seen_on = today
-     where key_id = p_key and last_seen_on is distinct from today;
+     where key_id = p_key
+       and status <> 'revoked'               -- 읽은 뒤 그 사이에 폐기된 행은 건드리지 않는다
+       and last_seen_on is distinct from today;
   end if;
 
   return jsonb_build_object('outcome', 'active', 'kid', r.kid);
@@ -284,6 +290,8 @@ grant execute on function public.hanpan_issue_key(uuid, text, text)             
 grant execute on function public.hanpan_activate_key(uuid, uuid, text, text, timestamptz) to service_role;
 grant execute on function public.hanpan_key_status(uuid)                                  to service_role;
 grant execute on function public.hanpan_revoke_key(uuid, uuid, text)                      to service_role;
+
+commit;
 
 -- ---------- 9) 확인 ----------
 -- 아래 결과에 여섯 줄(표 1 · 함수 5)이 보이고, 네 함수의 anon_can / member_can 이 모두 false 면 끝.

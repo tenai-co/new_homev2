@@ -26,8 +26,6 @@ max_rows = 1000
 
 [api.tls]
 # Enable HTTPS endpoints locally using a self-signed certificate.
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # Paths to self-signed certificate pair.
 # cert_path = "../certs/my-cert.pem"
@@ -47,8 +45,6 @@ major_version = 17
 orioledb_version = ""
 
 [db.pooler]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # Port to use for the local connection pooler.
 port = 55329
@@ -79,8 +75,6 @@ sql_paths = ["./seed.sql"]
 
 [db.network_restrictions]
 # Enable management of network restrictions.
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # List of IPv4 CIDR blocks allowed to connect to the database.
 # Defaults to allow all IPv4 connections. Set empty array to block all IPs.
@@ -144,8 +138,6 @@ enabled = true
 # Store analytical data in S3 for running ETL jobs over Iceberg Catalog
 # This feature is only available on the hosted platform.
 [storage.analytics]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 max_namespaces = 5
 max_tables = 10
@@ -269,8 +261,6 @@ otp_expiry = 3600
 [auth.sms]
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
 # To block new signups only, set enable_signup = false under [auth] instead.
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # If enabled, users need to confirm their phone number before signing in.
 enable_confirmations = false
@@ -303,8 +293,6 @@ max_frequency = "5s"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 account_sid = ""
 message_service_sid = ""
@@ -338,8 +326,6 @@ max_frequency = "5s"
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
 [auth.external.apple]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 client_id = ""
 # DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
@@ -357,8 +343,6 @@ email_optional = false
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.
 [auth.web3.solana]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 
 # Allow Ethereum wallet holders to sign in to your project via the Sign in with Ethereum (SIWE, EIP-4361) standard.
@@ -367,31 +351,23 @@ enabled = false
 
 # Use Firebase Auth as a third-party provider alongside Supabase Auth.
 [auth.third_party.firebase]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # project_id = "my-firebase-project"
 
 # Use Auth0 as a third-party provider alongside Supabase Auth.
 [auth.third_party.auth0]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # tenant = "my-auth0-tenant"
 # tenant_region = "us"
 
 # Use AWS Cognito (Amplify) as a third-party provider alongside Supabase Auth.
 [auth.third_party.aws_cognito]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # user_pool_id = "my-user-pool-id"
 # user_pool_region = "us-east-1"
 
 # Use Clerk as a third-party provider alongside Supabase Auth.
 [auth.third_party.clerk]
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # Obtain from https://clerk.com/setup/supabase
 # domain = "example.clerk.accounts.dev"
@@ -399,8 +375,6 @@ enabled = false
 # OAuth server configuration
 [auth.oauth_server]
 # Enable OAuth server functionality
-# 함수 파일(functions/hanpan-keys/index.ts)은 Task 3에서 만든다. 파일이 없으면 CLI가 시작을 거부하므로
-# 그때까지 꺼 둔다. Task 3에서 이 줄을 지우고 `npx supabase start`(edge-runtime 포함)로 다시 켠다.
 enabled = false
 # Path for OAuth consent flow UI
 authorization_url_path = "/oauth/consent"
