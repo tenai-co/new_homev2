@@ -1,0 +1,23 @@
+# 한판 키 서버 규칙 지킴이. netlify.toml 규칙이 지워지거나 순서가 바뀌면 PR이 빨갛게 된다.
+# HANPAN_IT 없이 돌므로 통합 시험은 건너뛴다.
+name: hanpan-guard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 한판 키 서버 규칙 시험
+        run: node --test "tests/hanpan-keys/*.test.ts"

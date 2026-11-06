@@ -22,6 +22,16 @@ const profileLottie = () => ({
 export default defineConfig({
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [profileLottie()],
+  server: {
+    // 한판 보안키 서버: 개발 중에는 로컬 Supabase 함수로 넘긴다 (운영은 netlify.toml 규칙)
+    proxy: {
+      '/api/keys': {
+        target: process.env.HANPAN_API_TARGET || 'http://127.0.0.1:54321',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/keys/, '/functions/v1/hanpan-keys/keys')
+      }
+    }
+  },
   build: {
     rollupOptions: {
       input: {

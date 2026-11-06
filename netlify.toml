@@ -76,6 +76,27 @@
   [headers.values]
     Content-Disposition = "attachment; filename=\"TenAI-Company-Profile-2026.pdf\"; filename*=UTF-8''TenAI_%ED%9A%8C%EC%82%AC%EC%86%8C%EA%B0%9C%EC%84%9C_2026.pdf"
 
+# 한판 보안키 서버. 한판 앱이 이 주소를 빌드 값으로 품고 있다.
+# 지우거나 아래 "/*" 규칙 뒤로 옮기면 모든 한판이 최대 30일 뒤 잠긴다.
+# 바꾸기 전에 docs/superpowers/specs/2026-11-06-hanpan-keyserver-design.md 12장을 본다.
+[[redirects]]
+  from = "/api/keys"
+  to = "https://pjulgdlbgaobyvnfjzhe.supabase.co/functions/v1/hanpan-keys/keys"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/keys/*"
+  to = "https://pjulgdlbgaobyvnfjzhe.supabase.co/functions/v1/hanpan-keys/keys/:splat"
+  status = 200
+  force = true
+
+# 앱과 소개 페이지가 거는 고정 주소. 회원 페이지가 바뀌면 여기만 고친다.
+[[redirects]]
+  from = "/hanpan"
+  to = "/membership#hanpan"
+  status = 302
+
 # SPA 아님(멀티 페이지) — 그 외 주소는 홈을 404 본문으로
 [[redirects]]
   from = "/*"
